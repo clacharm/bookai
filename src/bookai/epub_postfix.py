@@ -1,0 +1,272 @@
+"""Post-correction d'un EPUB 3 produit par tex4ebook.
+
+Corrige des défauts connus de tex4ht/make4ht (TeX Live 2026), constatés sur les
+livres de ~/Mes_Livres et validés avec EPUBCheck :
+
+- ``rowlines=""`` vide sur ``<mtable>`` (filtre mathmlfixes de make4ht) ;
+- ``<title>`` vide (livres sans ``\\maketitle``) : rempli avec le ``dc:title`` ;
+- ``<figcaption>`` au milieu de son ``<figure>`` (légende au-dessus d'un tableau,
+  listing légendé) : HTML impose premier ou dernier enfant -> remontée en tête ;
+- ``<figcaption>`` orpheline, hors ``<figure>`` -> ``<div class="figcaption">`` ;
+- attribut HTML 4 ``rules`` sur ``<table>`` (tableaux à filets) : supprimé ;
+- lien vers un fichier local absent de l'EPUB (PDF d'un article cité) : supprimé,
+  avec le séparateur « ; » qui le précède ;
+- lien vers une ancre inexistante (renvoi biblatex « cf. p. N » dont tex4ht a
+  composé l'ancre ``id1__id2``) : réparé vers ``id1`` si elle existe, sinon retiré ;
+- lien imbriqué dans un lien (``\\hyperref`` contenant ``\\pageref``) : le lien
+  intérieur est retiré, son texte conservé ;
+- enfants autres que ``<li>`` dans ``<ol>``/``<ul>`` (liste des figures composée en
+  ``<span>`` séparés par ``<br>``) : ``<br>`` supprimés, le reste enveloppé dans ``<li>`` ;
+- attributs MathML 4 ``intent`` (siunitx) et ``stretchy`` hors ``<mo>`` (tex4ht le
+  pose sur ``<mtext>``) : refusés par le schéma MathML 3 d'EPUBCheck, supprimés ;
+- propriété ``mathml`` du manifeste OPF déclarée sur un fichier sans formule (ou
+  absente d'un fichier qui en contient) : recalculée ;
+- ``<dc:creator>`` vide (livre sans auteur déclaré) : supprimé.
+"""
+
+from __future__ import annotations
+
+import posixpath
+import re
+import zipfile
+from collections.abc import Callable
+from html import escape
+from pathlib import Path
+from typing import cast
+from urllib.parse import unquote
+from xml.dom import minidom
+from xml.parsers.expat import ExpatError
+
+XHTML_NS = "http://www.w3.org/1999/xhtml"
+_EXTERNAL = ("#", "http:", "https:", "mailto:", "data:")
+_HAS_MATH = re.compile(r"<(?:\w+:)?math\b")
+
+
+def _element_children(node: minidom.Element) -> list[minidom.Element]:
+    return [c for c in node.childNodes if c.nodeType == c.ELEMENT_NODE]
+
+
+def _parent(node: minidom.Node) -> minidom.Element:
+    """Parent d'un nœud du corps XHTML (toujours un élément ici)."""
+    parent = node.parentNode
+    assert parent is not None, "nœud détaché du document"
+    return cast(minidom.Element, parent)
+
+
+def _unwrap(node: minidom.Element) -> None:
+    """Remplace un élément par son contenu."""
+    parent = _parent(node)
+    while node.firstChild is not None:
+        parent.insertBefore(cast(minidom.Element, node.firstChild), node)
+    parent.removeChild(node)
+
+
+def _fix_figures(dom: minidom.Document) -> int:
+    n = 0
+    for fig in dom.getElementsByTagNameNS(XHTML_NS, "figure"):
+        kids = _element_children(fig)
+        caps = [k for k in kids if k.localName == "figcaption"]
+        if len(caps) != 1 or kids[0] is caps[0] or kids[-1] is caps[0]:
+            continue
+        fig.removeChild(caps[0])
+        fig.insertBefore(caps[0], fig.firstChild)
+        n += 1
+    for cap in list(dom.getElementsByTagNameNS(XHTML_NS, "figcaption")):
+        if _parent(cap).localName == "figure":
+            continue
+        div = dom.createElementNS(XHTML_NS, "div")
+        for name, value in cap.attributes.items():
+            div.setAttribute(name, value)
+        div.setAttribute("class", ("figcaption " + cap.getAttribute("class")).strip())
+        while cap.firstChild:
+            div.appendChild(cap.firstChild)
+        _parent(cap).replaceChild(div, cap)
+        n += 1
+    for table in dom.getElementsByTagNameNS(XHTML_NS, "table"):
+        if table.hasAttribute("rules"):
+            table.removeAttribute("rules")
+            n += 1
+    return n
+
+
+def _fix_lists(dom: minidom.Document) -> int:
+    """Dans ``<ol>``/``<ul>``, supprime les ``<br>`` et enveloppe les autres contenus dans ``<li>``."""
+    n = 0
+    lists = [*dom.getElementsByTagNameNS(XHTML_NS, "ol"), *dom.getElementsByTagNameNS(XHTML_NS, "ul")]
+    for lst in lists:
+        item: minidom.Element | None = None
+        for child in list(lst.childNodes):
+            if child.nodeType == child.ELEMENT_NODE:
+                if child.localName in ("li", "script", "template", "br"):
+                    item = None  # un <br> sépare deux entrées
+                    if child.localName == "br":
+                        lst.removeChild(child)
+                        n += 1
+                    continue
+            elif child.nodeType != child.TEXT_NODE or not child.data.strip():
+                continue
+            if item is None:
+                item = dom.createElementNS(XHTML_NS, "li")
+                lst.insertBefore(item, child)
+                n += 1
+            item.appendChild(lst.removeChild(child))
+    return n
+
+
+def _fix_links(dom: minidom.Document, exists: Callable[[str], bool], anchor_ok: Callable[[str], bool]) -> int:
+    n = 0
+    for a in list(dom.getElementsByTagNameNS(XHTML_NS, "a")):
+        target = a.getAttribute("href").split("#")[0]
+        if target and not target.startswith(_EXTERNAL) and not exists(target):
+            prev = a.previousSibling
+            if prev is not None and prev.nodeType == prev.TEXT_NODE:
+                prev.data = re.sub(r"\s*;\s*$", "", prev.data)
+            _parent(a).removeChild(a)
+            n += 1
+    for a in list(dom.getElementsByTagNameNS(XHTML_NS, "a")):
+        href = a.getAttribute("href")
+        if "#" not in href or href.startswith(("http:", "https:", "mailto:")) or anchor_ok(href):
+            continue
+        target, frag = href.split("#", 1)
+        first = f"{target}#{frag.split('__')[0]}"
+        if "__" in frag and anchor_ok(first):
+            a.setAttribute("href", first)
+        else:
+            _unwrap(a)
+        n += 1
+    for a in list(dom.getElementsByTagNameNS(XHTML_NS, "a")):
+        parent = a.parentNode
+        while parent is not None and parent.nodeType == parent.ELEMENT_NODE:
+            if parent.localName == "a":
+                _unwrap(a)
+                n += 1
+                break
+            parent = parent.parentNode
+    return n
+
+
+def fix_xhtml(
+    text: str,
+    exists: Callable[[str], bool] = lambda href: True,
+    anchor_ok: Callable[[str], bool] = lambda href: True,
+) -> tuple[str, int]:
+    """Corrections structurelles d'un fichier XHTML. Retourne (texte, nb de corrections).
+
+    ``exists(href)`` dit si un fichier local visé existe dans l'EPUB ;
+    ``anchor_ok(href)`` si l'ancre visée existe. Un XML invalide est rendu tel quel.
+    """
+    m = re.match(r"\s*(<\?xml[^>]*\?>\s*)?(<!DOCTYPE[^>]*>)", text)
+    doctype = m.group(2) if m else ""
+    try:
+        dom = minidom.parseString(text.encode("utf-8"))
+    except ExpatError:
+        return text, 0
+    n = _fix_figures(dom) + _fix_lists(dom) + _fix_links(dom, exists, anchor_ok)
+    if n == 0:
+        return text, 0
+    root = dom.documentElement
+    assert root is not None
+    out = root.toxml()
+    return (f"{doctype}\n" if doctype else "") + out, n
+
+
+def postfix_epub(src: Path, dst: Path) -> dict[str, int]:
+    """Réécrit ``src`` corrigé dans ``dst``. Retourne les compteurs de corrections."""
+    stats = {"rowlines": 0, "title": 0, "structure": 0, "mathml": 0, "opf": 0}
+    with zipfile.ZipFile(src) as zin:
+        names = set(zin.namelist())
+        opf = next(name for name in names if name.endswith(".opf"))
+        m = re.search(r"<dc:title[^>]*>([^<]*)</dc:title>", zin.read(opf).decode("utf-8"))
+        title = m.group(1).strip() if m else ""
+        texts = {name: zin.read(name).decode("utf-8") for name in names if name.endswith(".xhtml")}
+        ids = {name: set(re.findall(r"""\bid=["']([^"']+)["']""", text)) for name, text in texts.items()}
+        with_math = {name for name, text in texts.items() if _HAS_MATH.search(text)}
+        with zipfile.ZipFile(dst, "w") as zout:
+            # mimetype en premier, non compressé (exigence EPUB)
+            zout.writestr(zipfile.ZipInfo("mimetype"), zin.read("mimetype"), compress_type=zipfile.ZIP_STORED)
+            for info in zin.infolist():
+                if info.filename == "mimetype":
+                    continue
+                data = zin.read(info.filename)
+                if info.filename.endswith(".xhtml"):
+                    data = _fix_file(info.filename, texts[info.filename], title, names, ids, stats).encode("utf-8")
+                elif info.filename == opf:
+                    text, k = fix_opf(data.decode("utf-8"), posixpath.dirname(opf), with_math)
+                    stats["opf"] += k
+                    data = text.encode("utf-8")
+                zout.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+    return stats
+
+
+def fix_opf(text: str, base: str, with_math: set[str]) -> tuple[str, int]:
+    """Recalcule la propriété ``mathml`` du manifeste et retire un ``<dc:creator>`` vide.
+
+    ``base`` est le dossier de l'OPF dans l'archive, ``with_math`` les fichiers
+    XHTML (chemins dans l'archive) qui contiennent du MathML.
+    """
+    n = 0
+
+    def item(m: re.Match[str]) -> str:
+        nonlocal n
+        tag = m.group(0)
+        href = re.search(r"""\bhref=(['"])(.*?)\1""", tag)
+        if href is None or not href.group(2).endswith(".xhtml"):
+            return tag
+        props_m = re.search(r"""\sproperties=(['"])(.*?)\1""", tag)
+        props = props_m.group(2).split() if props_m else []
+        has_math = posixpath.normpath(posixpath.join(base, unquote(href.group(2)))) in with_math
+        if has_math == ("mathml" in props):
+            return tag
+        n += 1
+        props = [*props, "mathml"] if has_math else [p for p in props if p != "mathml"]
+        attr = f" properties='{' '.join(props)}'" if props else ""
+        if props_m:
+            return tag[: props_m.start()] + attr + tag[props_m.end() :]
+        end = -2 if tag.endswith("/>") else -1
+        return tag[:end] + attr + tag[end:]
+
+    text = re.sub(r"<item\b[^>]*>", item, text)
+    text, k = re.subn(r"\s*<dc:creator\b[^>]*?(?:/>|>\s*</dc:creator>)", "", text)
+    return text, n + k
+
+
+def _fix_mathml_attrs(text: str) -> tuple[str, int]:
+    """Retire ``intent`` (MathML 4) et ``stretchy`` hors ``<mo>`` des balises MathML."""
+    n = 0
+
+    def tag(m: re.Match[str]) -> str:
+        nonlocal n
+        drop = r"intent" if m.group(1) == "mo" else r"(?:intent|stretchy)"
+        out, k = re.subn(rf"""\s{drop}=(['"]).*?\1""", "", m.group(0))
+        n += k
+        return out
+
+    text = re.sub(r"<(m[a-z]*)\b[^<>]*\b(?:intent|stretchy)=[^<>]*>", tag, text)
+    return text, n
+
+
+def _fix_file(
+    filename: str, text: str, title: str, names: set[str], ids: dict[str, set[str]], stats: dict[str, int]
+) -> str:
+    base = posixpath.dirname(filename)
+
+    def resolve(target: str) -> str:
+        return posixpath.normpath(posixpath.join(base, unquote(target))) if target else filename
+
+    def exists(href: str) -> bool:
+        return resolve(href) in names
+
+    def anchor_ok(href: str) -> bool:
+        target, _, frag = href.partition("#")
+        return frag in ids.get(resolve(target), set())
+
+    text, k = re.subn(r""" rowlines=(['"])\1""", "", text)
+    stats["rowlines"] += k
+    text, k = _fix_mathml_attrs(text)
+    stats["mathml"] += k
+    if title:
+        text, k = re.subn(r"<title>\s*</title>", f"<title>{escape(title)}</title>", text, count=1)
+        stats["title"] += k
+    text, k = fix_xhtml(text, exists, anchor_ok)
+    stats["structure"] += k
+    return text

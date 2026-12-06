@@ -1,0 +1,126 @@
+[project]
+name = "bookai"
+version = "1.5.0"
+description = "Plateforme locale d'aide à l'écriture de livres techniques (orchestrateur de latex-correct + LaTeX + Git)."
+authors = [
+    { name = "Cédric Lacharmoise", email = "36226707+clacharm@users.noreply.github.com" },
+]
+license = { text = "MIT" }
+readme = "README.md"
+requires-python = ">=3.12"
+keywords = ["latex", "livre", "redaction", "correcteur", "pedagogie"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Natural Language :: French",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Text Processing :: Markup :: LaTeX",
+    "Typing :: Typed",
+]
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "pydantic>=2.7",
+    "tomli-w>=1.0",
+    "latex-correct>=1.0,<2",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "websockets>=12.0",
+    "tomlkit>=0.15.1",
+    "httpx>=0.27",
+    "pillow>=10",
+]
+
+[project.optional-dependencies]
+# Active le provider macOS (NSSpellChecker) en propageant l'extra latex-correct
+# et en installant aussi pyobjc directement dans le venv bookai (le sous-paquet
+# AppKit doit être importable au moment où le provider macos s'initialise).
+macos = [
+    "pyobjc-framework-Cocoa>=10.0 ; sys_platform == 'darwin'",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "pre-commit>=3.7",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+bookai = "bookai.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/clacharm/bookai"
+Repository = "https://github.com/clacharm/bookai"
+Documentation = "https://github.com/clacharm/bookai/blob/main/docs/guide_utilisateur.md"
+Changelog = "https://github.com/clacharm/bookai/blob/main/CHANGELOG.md"
+Issues = "https://github.com/clacharm/bookai/issues"
+
+# Développement : latex-correct en source locale éditable (dépôt frère). Sans
+# effet pour qui installe bookai depuis PyPI (latex-correct y est publié).
+[tool.uv.sources]
+latex-correct = { path = "../latex-correct", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.22.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bookai"]
+# GUI compilée (scripts/build-gui.sh), ignorée par git mais livrée dans le paquet.
+artifacts = ["src/bookai/web/static/**"]
+
+[tool.hatch.build.targets.sdist]
+artifacts = ["src/bookai/web/static/**"]
+exclude = ["/frontend/node_modules", "/desktop", "/docs/choix_techniques.md"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM"]
+# B008 : Typer impose des appels de fonction dans les defaults d'arguments.
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# Données d'EPUB de test : lignes XHTML longues voulues (code non coupé, tableaux).
+"tests/unit/epub_factory.py" = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+files = ["src/bookai"]
+
+[[tool.mypy.overrides]]
+module = ["latex_correct", "latex_correct.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=bookai --cov-report=term-missing --cov-branch"
+markers = [
+    "unit: tests unitaires rapides",
+    "integration: tests d'intégration",
+    "slow: tests lents",
+    "api: tests des endpoints HTTP",
+    "security: tests de sécurité (traversée de chemins, accès hors racine)",
+]

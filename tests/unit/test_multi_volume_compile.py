@@ -1,0 +1,106 @@
+"""Les tomes sont publiés sous leur titre propre, en API, CLI et streaming."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from bookai.cli import app
+from bookai.compile_runner import CompileResult
+from bookai.config import load_book_toml
+from bookai.library import describe_all
+from bookai.titles import compilation_title
+from bookai.web.server import create_app
+from bookai.web.settings import WebSettings
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.fixture
+def collection(tmp_path: Path) -> Path:
+    root = tmp_path / "transnum"
+    root.mkdir()
+    (root / "book.toml").write_text(
+        '[project]\nname = "Transmission numérique"\n'
+        '[structure]\nmode = "multi-volume"\nvolumes = ["tome-1", "tome-2"]\n'
+        '[latex]\nmain = "tome-1/livre.tex"\n'
+        '[library]\ntitle = "Titre global"\n',
+        encoding="utf-8",
+    )
+    for number in (1, 2):
+        volume = root / f"tome-{number}"
+        volume.mkdir()
+        (volume / "livre.tex").write_text(f"\\title{{Transmission numérique -- Tome {number}}}", encoding="utf-8")
+        (volume / "livre.pdf").write_bytes(b"%PDF original")
+    return root
+
+
+def test_compilation_uses_volume_title_without_mutating_config(collection: Path) -> None:
+    cfg = load_book_toml(collection / "book.toml")
+    assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") == "Transmission numérique – Tome 2"
+    assert cfg.latex.main == "tome-1/livre.tex"
+    assert cfg.library.title == "Titre global"
+
+
+@pytest.mark.parametrize("variant", ["standard", "ereader"])
+@pytest.mark.parametrize("tome", [None, "tome-2"])
+def test_api_publishes_titled_volume(collection: Path, variant: str, tome: str | None) -> None:
+    from bookai.compile_runner import run_latexmk_variant
+
+    chosen = tome or "tome-1"
+    number = 2 if tome else 1
+    (collection / chosen / "__ereader_livre.pdf").write_bytes(b"%PDF liseuse")
+    ok = CompileResult(True, 0.1, 0, "")
+    client = TestClient(create_app(WebSettings(books_root=collection.parent)))
+    with (
+        patch("bookai.web.routes.compile.latexmk_available", return_value=True),
+        patch("bookai.compile_runner.run_latexmk", return_value=ok),
+        patch("bookai.web.routes.compile.run_latexmk_variant", wraps=run_latexmk_variant),
+    ):
+        response = client.post("/api/projects/transnum/compile", json={"tome": tome, "variant": variant})
+    assert response.status_code == 200, response.text
+    suffix = " (liseuse)" if variant == "ereader" else ""
+    expected = f"{chosen}/Transmission numérique – Tome {number}{suffix}.pdf"
+    assert response.json()["pdf_path"] == expected
+    assert (collection / expected).read_bytes() == (b"%PDF liseuse" if suffix else b"%PDF original")
+    card = next(book for book in describe_all(collection) if book.volume_dir == chosen)
+    assert getattr(card.deliverables, "liseuse" if suffix else "pdf") == expected
+
+
+def test_cli_uses_actual_collection_layout_and_tome_title(collection: Path) -> None:
+    ok = CompileResult(True, 0.1, 0, "")
+    with (
+        patch("bookai.commands.compile_cmd.Path.cwd", return_value=collection),
+        patch("bookai.commands.compile_cmd.latexmk_available", return_value=True),
+        patch("bookai.commands.compile_cmd.run_latexmk_variant", return_value=ok) as compile_pdf,
+    ):
+        result = CliRunner().invoke(app, ["compile", "tome-2"])
+    assert result.exit_code == 0, result.output
+    assert compile_pdf.call_args.args[0] == collection / "tome-2/livre.tex"
+    assert compile_pdf.call_args.kwargs["output_stem"] == "Transmission numérique – Tome 2"
+
+
+def test_stream_publishes_titled_volume(collection: Path) -> None:
+    from bookai.web.routes.compile_ws import compile_stream_ws
+
+    proc = AsyncMock()
+    proc.stdout.readline.side_effect = [b"ok\n", b""]
+    proc.wait.return_value = 0
+    websocket = AsyncMock()
+    with patch("bookai.web.routes.compile_ws.asyncio.create_subprocess_exec", return_value=proc):
+        asyncio.run(compile_stream_ws(websocket, "transnum", "tome-2", WebSettings(books_root=collection.parent)))
+    assert (collection / "tome-2/Transmission numérique – Tome 2.pdf").read_bytes() == b"%PDF original"
+    assert websocket.send_json.call_args.args[0]["success"] is True
+
+
+def test_documents_keep_original_names(collection: Path) -> None:
+    from bookai.config import DocumentsConfig
+
+    cfg = load_book_toml(collection / "book.toml")
+    cfg.documents = DocumentsConfig()
+    assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") is None

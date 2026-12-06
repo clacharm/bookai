@@ -1,0 +1,34 @@
+# Les hooks lint/typecheck tournent au commit ; seul ci-local (pipeline
+# complet) tourne au push. Sans ce default, mirrors-mypy tournerait aussi au
+# pre-push avec ses deps incompletes et bloquerait le push a tort.
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.5.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.10.0
+    hooks:
+      - id: mypy
+        additional_dependencies:
+          - pydantic>=2.7
+        files: ^src/
+
+  # Au push : on rejoue le pipeline CI complet en local (scripts/ci.sh).
+  # Impossible de pousser du rouge. Installer une fois avec :
+  #   uv run pre-commit install --hook-type pre-push
+  - repo: local
+    hooks:
+      - id: ci-local
+        name: pipeline CI local (scripts/ci.sh)
+        entry: scripts/ci.sh
+        language: script
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
+        verbose: true

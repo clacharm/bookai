@@ -1,0 +1,429 @@
+"""Socle : le dépôt Git de la racine des livres (``books_root``).
+
+La racine (``~/Mes_Livres``) peut être elle-même un dépôt qui ne versionne que
+les éléments communs (``_shared/``, ``_ressources/``, outils) ; chaque livre ou
+projet pédagogique reste un dépôt autonome, exclu du socle par son
+``.gitignore`` (liste blanche : ``/*`` puis ``!/_shared/``...).
+
+Le socle tient l'inventaire ``projets.tsv`` (chemin, distant, branche de chaque
+dépôt de projet) qui permet de tout recloner sur une autre machine
+(``_outils/restaurer.sh``). Même format que ``_outils/inventaire.sh``.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from bookai import gitops
+from bookai.git import git_branch, isolated_env
+from bookai.user_settings import GitSettings
+from bookai.web.scanner import MAX_DEPTH, find_project_dirs, is_ignored_name
+
+logger = logging.getLogger(__name__)
+
+INVENTORY_FILE = "projets.tsv"
+INVENTORY_HEADER = "# chemin\turl_origin\tbranche"
+
+
+@dataclass(frozen=True)
+class InventoryEntry:
+    path: str  # relatif à books_root, séparateur « / »
+    url: str  # vide : pas de distant
+    branch: str
+
+
+@dataclass(frozen=True)
+class SocleStatus:
+    is_socle: bool
+    repo: gitops.RepoStatus
+    inventory_exists: bool = False
+    inventory_stale: bool = False  # projets.tsv ne reflète plus les dépôts présents
+    n_repos: int = 0
+    without_remote: list[str] = field(default_factory=list)  # dépôts non restaurables
+    without_repo: list[str] = field(default_factory=list)  # projets bookai sans .git
+    not_excluded: list[str] = field(default_factory=list)  # projets que le socle versionnerait
+
+
+def is_socle(books_root: Path) -> bool:
+    return gitops.is_repo(books_root)
+
+
+def _find_repos(directory: Path, depth: int) -> list[Path]:
+    """Dépôts Git sous ``directory`` (sans descendre dans un dépôt)."""
+    found: list[Path] = []
+    try:
+        children = sorted(directory.iterdir())
+    except OSError as exc:
+        logger.warning("Lecture impossible %s : %s", directory, exc)
+        return found
+    for d in children:
+        if is_ignored_name(d.name) or d.is_symlink() or not d.is_dir():
+            continue
+        if gitops.is_repo(d):
+            found.append(d)
+        elif depth < MAX_DEPTH:
+            found.extend(_find_repos(d, depth + 1))
+    return found
+
+
+def _rel(books_root: Path, d: Path) -> str:
+    return d.resolve().relative_to(books_root.resolve()).as_posix()
+
+
+def inventory(books_root: Path) -> list[InventoryEntry]:
+    """Dépôts des projets sous ``books_root``, triés par chemin (ordre octet, comme ``LC_ALL=C sort``)."""
+
+    def entry(d: Path) -> InventoryEntry:
+        url = gitops._git(d, "remote", "get-url", "origin", check=False).stdout.strip()  # noqa: SLF001
+        return InventoryEntry(_rel(books_root, d), url, git_branch(d) or "")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        entries = list(pool.map(entry, _find_repos(books_root, 1)))
+    return sorted(entries, key=lambda e: e.path.encode())
+
+
+def render_inventory(entries: list[InventoryEntry]) -> str:
+    lines = [INVENTORY_HEADER, *(f"{e.path}\t{e.url}\t{e.branch}" for e in entries)]
+    return "\n".join(lines) + "\n"
+
+
+def write_inventory(books_root: Path) -> bool:
+    """Réécrit ``projets.tsv`` si le socle existe et que le contenu a changé. True si écrit."""
+    if not is_socle(books_root):
+        return False
+    target = books_root / INVENTORY_FILE
+    content = render_inventory(inventory(books_root))
+    if target.is_file() and target.read_text(encoding="utf-8") == content:
+        return False
+    target.write_text(content, encoding="utf-8")
+    return True
+
+
+def refresh_inventory_quietly(books_root: Path) -> None:
+    """Variante sans erreur, appelée après une opération Git sur un projet."""
+    try:
+        write_inventory(books_root)
+    except Exception as exc:  # noqa: BLE001 - l'inventaire ne doit jamais faire échouer l'opération
+        logger.warning("Inventaire %s non mis à jour : %s", INVENTORY_FILE, exc)
+
+
+def not_excluded(books_root: Path, paths: list[str]) -> list[str]:
+    """Chemins de ``paths`` que le socle versionne ou versionnerait (non ignorés)."""
+    if not paths:
+        return []
+    # check-ignore refuse GIT_LITERAL_PATHSPECS (cf. gitops._ENV) : appel direct.
+    # Les chemins viennent du parcours du disque, jamais de l'interface.
+    proc = subprocess.run(  # noqa: S603
+        ["git", "check-ignore", "--", *(f"{p}/" for p in paths)],  # noqa: S607
+        cwd=books_root,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        env={**isolated_env(books_root), "LC_ALL": "C"},
+    )
+    if proc.returncode not in (0, 1):
+        raise gitops.GitOpsError(f"git check-ignore : {proc.stderr.strip()}")
+    ignored = {line.rstrip("/") for line in proc.stdout.splitlines()}
+    return [p for p in paths if p not in ignored]
+
+
+def status(books_root: Path) -> SocleStatus:
+    repo = gitops.status(books_root)
+    if not repo.is_repo:
+        return SocleStatus(is_socle=False, repo=repo)
+    entries = inventory(books_root)
+    target = books_root / INVENTORY_FILE
+    exists = target.is_file()
+    stale = not exists or target.read_text(encoding="utf-8") != render_inventory(entries)
+    projects = [_rel(books_root, d) for d in find_project_dirs(books_root)]
+    repos = {e.path for e in entries}
+    return SocleStatus(
+        is_socle=True,
+        repo=repo,
+        inventory_exists=exists,
+        inventory_stale=stale,
+        n_repos=len(entries),
+        without_remote=[e.path for e in entries if not e.url],
+        without_repo=[p for p in projects if not any(p == r or p.startswith(f"{r}/") for r in repos)],
+        not_excluded=not_excluded(books_root, sorted(repos | set(projects))),
+    )
+
+
+# --- Synchronisation multi-machines ----------------------------------------------
+#
+# Un livre écrit sur une autre machine arrive ici de deux façons : il figure déjà
+# dans projets.tsv (poussé avec le socle) et il suffit de le cloner ; ou il n'a
+# été poussé que chez l'hébergeur et on le découvre par son nom (préfixes
+# ``livre-`` / ``peda-`` des réglages Git).
+
+
+@dataclass(frozen=True)
+class ProjectOp:
+    """Résultat d'une opération sur un projet (clonage, pull)."""
+
+    path: str
+    success: bool
+    output: str
+
+
+@dataclass(frozen=True)
+class UpdateReport:
+    socle: gitops.GitResult | None  # None : le socle n'a pas de branche suivie
+    restored: list[ProjectOp]
+    inventory_updated: bool
+    remotes: list[ProjectOp] = field(default_factory=list)  # clones dont « origin » a été aligné sur l'inventaire
+
+
+@dataclass(frozen=True)
+class RemoteCandidate:
+    """Dépôt de l'hébergeur absent de l'inventaire : un livre à récupérer."""
+
+    name: str
+    url: str
+    updated_at: str
+    suggested_path: str
+    exists_locally: bool
+
+
+def read_inventory(books_root: Path) -> list[InventoryEntry]:
+    """Lit ``projets.tsv`` (tel qu'il a été poussé, même s'il ne reflète plus le disque)."""
+    target = books_root / INVENTORY_FILE
+    if not target.is_file():
+        return []
+    entries: list[InventoryEntry] = []
+    for line in target.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = [c.strip() for c in line.split("\t")] + ["", ""]
+        if parts[0]:
+            entries.append(InventoryEntry(parts[0], parts[1], parts[2]))
+    return entries
+
+
+def safe_project_path(books_root: Path, rel: str) -> Path:
+    """``books_root / rel`` si ``rel`` est un chemin relatif sain (sinon ``GitOpsError``)."""
+    raw = rel.strip().replace("\\", "/")
+    if not raw or raw.startswith("/") or Path(raw).is_absolute() or "\0" in raw:
+        raise gitops.GitOpsError(f"Chemin de projet invalide : {rel!r}")
+    parts = [p for p in raw.split("/") if p]
+    if not parts:
+        raise gitops.GitOpsError(f"Chemin de projet invalide : {rel!r}")
+    if any(p in (".", "..") or is_ignored_name(p) for p in parts):
+        raise gitops.GitOpsError(f"Chemin de projet invalide : {rel!r}")
+    if len(parts) > MAX_DEPTH:
+        raise gitops.GitOpsError(f"Chemin trop profond ({len(parts)} niveaux, maximum {MAX_DEPTH}) : {rel!r}")
+    return books_root / Path(*parts)
+
+
+def missing_entries(books_root: Path) -> list[InventoryEntry]:
+    """Projets de ``projets.tsv`` absents du disque."""
+    return [e for e in read_inventory(books_root) if not (books_root / e.path).exists()]
+
+
+def restore_missing(books_root: Path) -> list[ProjectOp]:
+    """Clone chaque projet de l'inventaire absent du disque (équivalent de ``restaurer.sh --livres``)."""
+    ops: list[ProjectOp] = []
+    for e in missing_entries(books_root):
+        if not e.url:
+            ops.append(ProjectOp(e.path, False, "aucun distant enregistré : impossible à restaurer"))
+            continue
+        try:
+            dest = safe_project_path(books_root, e.path)
+            r = gitops.clone(dest, e.url, e.branch or None)
+            ops.append(ProjectOp(e.path, r.success, "cloné" if r.success else r.output))
+        except gitops.GitOpsError as exc:
+            ops.append(ProjectOp(e.path, False, str(exc)))
+    return ops
+
+
+_UPDATING = re.compile(r"Updating ([0-9a-f]+)\.\.([0-9a-f]+)")
+
+
+def pull_summary(r: gitops.GitResult) -> str:
+    """Résumé d'un ``git pull`` : « déjà à jour », « mis à jour a → b » ou la sortie d'erreur."""
+    if not r.success:
+        return r.output or "échec"
+    if "Already up to date" in r.output or not r.output.strip():
+        return "déjà à jour"
+    m = _UPDATING.search(r.output)
+    return f"mis à jour {m.group(1)} → {m.group(2)}" if m else r.output.strip().splitlines()[-1][:160]
+
+
+def pull_all(books_root: Path) -> list[ProjectOp]:
+    """``git pull --ff-only`` dans chaque dépôt de projet qui suit une branche distante."""
+
+    def one(e: InventoryEntry) -> ProjectOp:
+        d = books_root / e.path
+        try:
+            if not gitops.status(d).upstream:
+                return ProjectOp(e.path, True, "ignoré : pas de branche suivie")
+            return ProjectOp(e.path, *(lambda r: (r.success, pull_summary(r)))(gitops.pull(d)))
+        except gitops.GitOpsError as exc:
+            return ProjectOp(e.path, False, str(exc))
+
+    entries = [e for e in inventory(books_root) if e.url]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(one, entries))
+
+
+def realign_remotes(books_root: Path) -> list[ProjectOp]:
+    """Aligne « origin » des clones présents sur l'URL de l'inventaire quand elle a changé.
+
+    L'inventaire partagé fait foi pour l'adresse des dépôts (changement de propriétaire, transfert
+    vers une organisation : l'ancienne adresse est redirigée mais l'inventaire serait réécrit avec
+    elle par la machine restée en arrière). Un clone sans distant n'est pas touché.
+    """
+    ops: list[ProjectOp] = []
+    for e in read_inventory(books_root):
+        if not e.url:
+            continue
+        try:
+            d = safe_project_path(books_root, e.path)
+        except ValueError:
+            continue
+        if not gitops.is_repo(d):
+            continue
+        current = gitops.status(d).remote_url
+        if not current or _norm_url(current) == _norm_url(e.url):
+            continue
+        try:
+            gitops.set_remote_url(d, e.url)
+            ops.append(ProjectOp(e.path, True, f"distant : {current} → {e.url}"))
+        except gitops.GitOpsError as exc:
+            ops.append(ProjectOp(e.path, False, str(exc)))
+    return ops
+
+
+def update(books_root: Path) -> UpdateReport:
+    """Met à jour les projets : tire le socle, aligne les distants sur l'inventaire, clone les projets
+    de l'inventaire absents, régénère l'inventaire."""
+    socle_result = gitops.pull(books_root) if gitops.status(books_root).upstream else None
+    remotes = realign_remotes(books_root)
+    restored = restore_missing(books_root)
+    return UpdateReport(socle_result, restored, write_inventory(books_root), remotes)
+
+
+def _dirs_below(directory: Path, depth: int) -> list[Path]:
+    """Dossiers intermédiaires (ni projets ni dépôts) sous ``directory``."""
+    out: list[Path] = []
+    if depth <= 0:
+        return out
+    try:
+        children = sorted(directory.iterdir())
+    except OSError:
+        return out
+    for d in children:
+        if d.is_dir() and not d.is_symlink() and not is_ignored_name(d.name) and not gitops.is_repo(d):
+            out.append(d)
+            out.extend(_dirs_below(d, depth - 1))
+    return out
+
+
+def suggest_path(name: str, settings: GitSettings, books_root: Path) -> str:
+    """Emplacement local proposé pour un dépôt nommé selon les préfixes de bookai.
+
+    Inverse de :func:`gitops.suggest_repo_name` : ``livre-radio`` → ``radio`` ;
+    ``peda-but-geii-fibre_optique`` → ``Pedagogie/BUT/GEII/fibre_optique`` en
+    retrouvant les dossiers existants (les niveaux sont en minuscules dans le nom).
+    """
+    if settings.prefix_pedagogy and name.startswith(settings.prefix_pedagogy):
+        rest = name[len(settings.prefix_pedagogy) :]
+        peda_root = books_root / settings.pedagogy_root
+        best: tuple[str, Path] | None = None
+        if peda_root.is_dir():
+            for d in _dirs_below(peda_root, MAX_DEPTH - 2):
+                key = "-".join(p.lower() for p in d.relative_to(peda_root).parts) + "-"
+                if rest.startswith(key) and len(rest) > len(key) and (best is None or len(key) > len(best[0])):
+                    best = (key, d)
+        if best is not None:
+            return f"{_rel(books_root, best[1])}/{rest[len(best[0]) :]}"
+        return f"{settings.pedagogy_root}/{rest}"
+    if settings.prefix_book and name.startswith(settings.prefix_book):
+        return name[len(settings.prefix_book) :]
+    return name
+
+
+def _norm_url(url: str) -> str:
+    u = url.strip().lower().removesuffix(".git").rstrip("/")
+    u = re.sub(r"^git@([^:]+):", r"https://\1/", u)
+    return re.sub(r"^ssh://git@([^/]+)/", r"https://\1/", u)
+
+
+def remote_candidates(books_root: Path, settings: GitSettings) -> list[RemoteCandidate]:
+    """Dépôts de l'hébergeur (préfixes livre/peda) inconnus de l'inventaire : livres créés ailleurs."""
+    if settings.provider == "github":
+        owner = settings.github_owner or gitops.auth_status("github").account
+        host = None
+    else:
+        owner = settings.gitlab_namespace
+        host = settings.gitlab_host
+    if not owner:
+        raise gitops.GitOpsError("Compte de l'hébergeur non renseigné dans les réglages Git de bookai")
+    known = {_norm_url(e.url) for e in [*inventory(books_root), *read_inventory(books_root)] if e.url}
+    prefixes = tuple(p for p in (settings.prefix_book, settings.prefix_pedagogy) if p)
+    out: list[RemoteCandidate] = []
+    for r in gitops.list_remote_repos(settings.provider, owner, host):
+        if (prefixes and not r.name.startswith(prefixes)) or _norm_url(r.url) in known:
+            continue
+        suggested = suggest_path(r.name, settings, books_root)
+        out.append(RemoteCandidate(r.name, r.url, r.updated_at, suggested, (books_root / suggested).exists()))
+    return sorted(out, key=lambda c: c.updated_at, reverse=True)
+
+
+def clone_project(books_root: Path, url: str, rel: str) -> ProjectOp:
+    """Clone ``url`` dans ``books_root/rel`` puis met l'inventaire à jour."""
+    dest = safe_project_path(books_root, rel)
+    rel_norm = dest.relative_to(books_root).as_posix()
+    r = gitops.clone(dest, url)
+    if r.success:
+        refresh_inventory_quietly(books_root)
+    return ProjectOp(rel_norm, r.success, "cloné" if r.success else r.output)
+
+
+def find_socle(start: Path, max_up: int = 6) -> Path | None:
+    """Socle englobant ``start`` : l'ancêtre le plus proche qui est un dépôt Git avec ``projets.tsv``."""
+    p = start.resolve()
+    for _ in range(max_up):
+        parent = p.parent
+        if parent == p:
+            return None
+        if is_socle(parent) and (parent / INVENTORY_FILE).is_file():
+            return parent
+        p = parent
+    return None
+
+
+def pull_socle(books_root: Path) -> gitops.GitResult | None:
+    """``git pull --ff-only`` du socle ; ``None`` s'il n'y a pas de socle ou pas de branche suivie."""
+    if not is_socle(books_root) or not gitops.status(books_root).upstream:
+        return None
+    return gitops.pull(books_root)
+
+
+def publish_inventory(books_root: Path, message: str) -> gitops.GitResult | None:
+    """Réécrit ``projets.tsv`` et, s'il a changé, le commite et le pousse (si branche suivie).
+
+    ``None`` : pas de socle, ou inventaire déjà commité à l'identique. C'est ce qui
+    fait connaître un nouveau projet (ou son nouveau distant) aux autres machines.
+    """
+    if not is_socle(books_root):
+        return None
+    try:
+        write_inventory(books_root)
+        if INVENTORY_FILE not in {f.path for f in gitops.status(books_root).files}:
+            return None
+        sha = gitops.commit(books_root, message, [INVENTORY_FILE])
+        if not gitops.status(books_root).upstream:
+            return gitops.GitResult(True, f"inventaire commité ({sha}) ; socle sans branche suivie, non poussé")
+        pushed = gitops.push(books_root)
+        if pushed.success:
+            return gitops.GitResult(True, f"inventaire commité ({sha}) et poussé")
+        return gitops.GitResult(False, f"inventaire commité ({sha}), push échoué : {pushed.output}")
+    except gitops.GitOpsError as exc:
+        return gitops.GitResult(False, f"inventaire : {exc}")

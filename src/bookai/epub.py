@@ -1,0 +1,278 @@
+"""Export EPUB 3 : tex4ebook, post-correction et validation EPUBCheck.
+
+Chaîne validée sur les livres de ~/Mes_Livres (TeX Live 2026, tex4ht ≥ r80383) :
+
+1. le dossier du fichier principal est copié dans ``<projet>/build/epub/<nom>/``
+   (liens symboliques résolus, PDF et fichiers auxiliaires exclus) : tex4ebook y
+   écrit ses nombreux fichiers intermédiaires sans toucher aux sources. L'option
+   ``-B`` de tex4ebook n'est pas utilisée : elle supprime la navigation de l'EPUB ;
+2. ``tex4ebook -f epub3`` avec la configuration :data:`TEX4EBOOK_CFG` et une
+   mémoire pdfTeX augmentée (les gros livres dépassent la mémoire par défaut en
+   construisant la navigation) ;
+3. post-correction (:mod:`bookai.epub_postfix`) ;
+4. validation EPUBCheck (W3C) si le JAR et Java sont disponibles.
+
+Le résultat est déposé dans ``<projet>/epub/<tome ou nom du main>.epub``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from bookai.epub_postfix import postfix_epub
+from bookai.errors import LatexCompileError
+
+logger = logging.getLogger(__name__)
+
+CFG_NAME = "bookai-epub.cfg"
+EXTRA_MEM = "20000000"
+EPUBCHECK_ENV = "BOOKAI_EPUBCHECK_JAR"
+# Durée minimale accordée à tex4ebook (un livre de 800 pages prend ~4 min).
+MIN_TIMEOUT = 1800
+
+TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
+% Configuration bookai pour tex4ebook (EPUB 3).
+% - mathmlxmlns : en mode HTML5, tex4ht omet l'espace de noms MathML ; il est
+%   obligatoire en XHTML (EPUB).
+% - babel-french rend « : » actif. Dans une cellule de tableau, tex4ht développe le
+%   contenu avant que \hyperref ne le lise : l'étiquette arrive sous la forme
+%   « cpr\protect :x ». On la ramène à une chaîne (« cpr:x », le nom enregistré
+%   par \label) avant de construire \csname r@<étiquette>.
+\ExplSyntaxOn
+\str_new:N \l__bookai_label_str
+\cs_new_protected:Npn \__bookai_clean_label:n #1
+  {
+    \str_set:Nx \l__bookai_label_str { \tl_to_str:n {#1} }
+    \exp_args:NNx \str_remove_all:Nn \l__bookai_label_str { \tl_to_str:n { \protect } }
+    \str_remove_all:Nn \l__bookai_label_str { ~ }
+  }
+\makeatletter
+\def\label@hyperref[#1]
+  {
+    \__bookai_clean_label:n {#1}
+    \exp_args:Nc \label@@hyperref { r@ \l__bookai_label_str } \l__bookai_label_str
+  }
+\makeatother
+\ExplSyntaxOff
+\begin{document}
+\EndPreamble
+"""
+
+_IGNORED = (
+    "*.pdf",
+    "*.aux",
+    "*.log",
+    "*.toc",
+    "*.out",
+    "*.bbl",
+    "*.bcf",
+    "*.blg",
+    "*.fls",
+    "*.fdb_latexmk",
+    "*.run.xml",
+    "*.synctex.gz",
+    "*.idx",
+    "*.ilg",
+    "*.ind",
+    "*.lof",
+    "*.lot",
+    "*.listing",
+    "*.epub",
+    "build",
+    "epub",
+    "bak",
+    ".git",
+    ".latex-correct",
+    "__pycache__",
+)
+
+
+@dataclass(frozen=True)
+class EpubCheckMessage:
+    severity: str  # FATAL | ERROR | WARNING
+    id: str
+    message: str
+    location: str | None = None
+
+
+@dataclass(frozen=True)
+class EpubCheckReport:
+    fatals: int
+    errors: int
+    warnings: int
+    messages: list[EpubCheckMessage] = field(default_factory=list)
+
+    @property
+    def valid(self) -> bool:
+        return self.fatals == 0 and self.errors == 0
+
+
+@dataclass(frozen=True)
+class EpubResult:
+    success: bool
+    duration_seconds: float
+    return_code: int
+    log_tail: str
+    epub_path: Path | None
+    postfix_stats: dict[str, int]
+    report: EpubCheckReport | None
+
+
+def tex4ebook_available() -> bool:
+    return shutil.which("tex4ebook") is not None
+
+
+def find_epubcheck(books_root: Path | None) -> Path | None:
+    """JAR EPUBCheck : variable BOOKAI_EPUBCHECK_JAR, sinon _shared/epub/epubcheck/."""
+    candidates = []
+    if os.environ.get(EPUBCHECK_ENV):
+        candidates.append(Path(os.environ[EPUBCHECK_ENV]).expanduser())
+    if books_root is not None:
+        candidates.append(books_root / "_shared" / "epub" / "epubcheck" / "epubcheck.jar")
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def find_epubcheck_for_project(project_dir: Path) -> Path | None:
+    """Comme :func:`find_epubcheck`, en remontant jusqu'au dossier qui contient ``_shared``."""
+    for ancestor in (project_dir, *project_dir.parents):
+        if (ancestor / "_shared").is_dir():
+            return find_epubcheck(ancestor)
+    return find_epubcheck(None)
+
+
+def epub_output_path(project_dir: Path, main: Path, tome: str | None = None, title: str | None = None) -> Path:
+    return project_dir / "epub" / f"{title or tome or main.stem}.epub"
+
+
+def prepare_build_tree(main: Path, build_dir: Path) -> Path:
+    """Copie le dossier du main dans ``build_dir`` (vidé) ; retourne le main copié."""
+    if build_dir.exists():
+        shutil.rmtree(build_dir)
+    patterns = shutil.ignore_patterns(*_IGNORED)
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        # Liens cassés : évalués depuis le dossier du lien. (L'option
+        # ignore_dangling_symlinks de copytree résout les cibles relatives
+        # depuis le dossier courant et écarte à tort ../_shared/livre-commun.sty.)
+        dangling = {n for n in names if (Path(directory) / n).is_symlink() and not (Path(directory) / n).exists()}
+        return set(patterns(directory, names)) | dangling
+
+    shutil.copytree(main.parent, build_dir, symlinks=False, ignore=ignore)
+    return build_dir / main.name
+
+
+def tex4ebook_command(main_name: str, out_dir: str = "out") -> list[str]:
+    return ["tex4ebook", "-f", "epub3", "-d", out_dir, "-c", CFG_NAME, main_name]
+
+
+def tex4ebook_env(base: Mapping[str, str] | None = None) -> dict[str, str]:
+    env = dict(os.environ if base is None else base)
+    env["extra_mem_bot"] = EXTRA_MEM
+    env["extra_mem_top"] = EXTRA_MEM
+    return env
+
+
+def parse_epubcheck_json(data: Mapping[str, object]) -> EpubCheckReport:
+    checker = data.get("checker", {})
+    assert isinstance(checker, dict)
+    messages: list[EpubCheckMessage] = []
+    raw_messages = data.get("messages", [])
+    assert isinstance(raw_messages, list)
+    for msg in raw_messages:
+        severity = str(msg.get("severity", ""))
+        if severity not in ("FATAL", "ERROR", "WARNING"):
+            continue
+        location = None
+        locations = msg.get("locations") or []
+        if locations:
+            loc = locations[0]
+            location = ":".join(str(loc[k]) for k in ("path", "line", "column") if loc.get(k) not in (None, -1))
+        messages.append(EpubCheckMessage(severity, str(msg.get("ID", "")), str(msg.get("message", "")), location))
+    return EpubCheckReport(
+        fatals=int(checker.get("nFatal", 0)),
+        errors=int(checker.get("nError", 0)),
+        warnings=int(checker.get("nWarning", 0)),
+        messages=messages,
+    )
+
+
+def run_epubcheck(epub_file: Path, jar: Path, timeout: int = 600) -> EpubCheckReport | None:
+    """Valide ``epub_file`` ; None si Java est absent ou si EPUBCheck échoue."""
+    if shutil.which("java") is None:
+        logger.warning("Java introuvable : validation EPUBCheck ignorée")
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "report.json"
+        try:
+            subprocess.run(  # noqa: S603
+                ["java", "-jar", str(jar), str(epub_file), "--json", str(out)],  # noqa: S607
+                capture_output=True,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            logger.warning("EPUBCheck interrompu après %ss", timeout)
+            return None
+        if not out.is_file():
+            return None
+        return parse_epubcheck_json(json.loads(out.read_text(encoding="utf-8")))
+
+
+def export_epub(
+    project_dir: Path,
+    main: Path,
+    *,
+    tome: str | None = None,
+    epubcheck_jar: Path | None = None,
+    timeout: int = MIN_TIMEOUT,
+    base_env: Mapping[str, str] | None = None,
+    title: str | None = None,
+) -> EpubResult:
+    """Produit ``<projet>/epub/<nom>.epub`` à partir de ``main``.
+
+    Raises:
+        LatexCompileError : tex4ebook a dépassé ``timeout``.
+    """
+    name = tome or main.stem
+    build_dir = project_dir / "build" / "epub" / name
+    main_copy = prepare_build_tree(main, build_dir)
+    (build_dir / CFG_NAME).write_text(TEX4EBOOK_CFG, encoding="utf-8")
+
+    start = time.monotonic()
+    try:
+        proc = subprocess.run(  # noqa: S603
+            tex4ebook_command(main_copy.name),
+            cwd=build_dir,
+            env=tex4ebook_env(base_env),
+            capture_output=True,
+            timeout=max(timeout, MIN_TIMEOUT),
+            check=False,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise LatexCompileError(f"tex4ebook a dépassé {max(timeout, MIN_TIMEOUT)}s") from exc
+    duration = time.monotonic() - start
+    log_tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-40:])
+
+    produced = build_dir / "out" / f"{main_copy.stem}.epub"
+    if not produced.is_file():
+        return EpubResult(False, duration, proc.returncode, log_tail, None, {}, None)
+
+    target = epub_output_path(project_dir, main, tome, title)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    stats = postfix_epub(produced, target)
+    report = run_epubcheck(target, epubcheck_jar) if epubcheck_jar is not None else None
+    # tex4ebook sort en code 1 dès qu'une erreur TeX non bloquante survient : l'EPUB
+    # existe quand même. Le succès est donc jugé sur la validation quand elle a lieu.
+    success = report.valid if report is not None else proc.returncode == 0
+    return EpubResult(success, duration, proc.returncode, log_tail, target, stats, report)

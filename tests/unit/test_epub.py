@@ -1,0 +1,443 @@
+"""Tests de l'export EPUB 3 (tex4ebook + post-correction + EPUBCheck)."""
+
+from __future__ import annotations
+
+import os
+import zipfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from bookai import epub
+from bookai.epub_postfix import fix_opf, fix_xhtml, postfix_epub
+from bookai.web.server import create_app
+from bookai.web.settings import WebSettings
+
+XHTML_HEAD = "<!DOCTYPE html>\n<html xmlns='http://www.w3.org/1999/xhtml'><head><title></title></head><body>"
+XHTML_TAIL = "</body></html>"
+
+
+def _xhtml(body: str) -> str:
+    return XHTML_HEAD + body + XHTML_TAIL
+
+
+def _make_epub(path: Path, files: dict[str, str], title: str = "Mon livre") -> Path:
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", "<container/>")
+        z.writestr("OEBPS/content.opf", f"<package><metadata><dc:title>{title}</dc:title></metadata></package>")
+        for name, text in files.items():
+            z.writestr(name, text)
+    return path
+
+
+# --- post-correction : corrections unitaires -----------------------------------
+
+
+@pytest.mark.unit
+def test_fix_moves_figcaption_in_the_middle_of_figure_to_the_top() -> None:
+    out, n = fix_xhtml(_xhtml("<figure><span id='a'></span><figcaption>T</figcaption><div>x</div></figure>"))
+    assert n == 1
+    assert "<figure><figcaption>T</figcaption>" in out
+
+
+@pytest.mark.unit
+def test_fix_keeps_figcaption_already_first_or_last() -> None:
+    src = _xhtml("<figure><div>y</div><figcaption>ok</figcaption></figure>")
+    out, n = fix_xhtml(src)
+    assert n == 0
+    assert "<div>y</div><figcaption>ok</figcaption>" in out
+
+
+@pytest.mark.unit
+def test_fix_renames_orphan_figcaption_to_div() -> None:
+    out, n = fix_xhtml(_xhtml("<figcaption class='caption'>orpheline</figcaption>"))
+    assert n == 1
+    assert '<div class="figcaption caption">orpheline</div>' in out
+
+
+@pytest.mark.unit
+def test_fix_removes_html4_rules_attribute() -> None:
+    out, n = fix_xhtml(_xhtml("<table rules='groups'><tr><td>1</td></tr></table>"))
+    assert n == 1
+    assert "rules" not in out
+
+
+@pytest.mark.unit
+def test_fix_removes_link_to_missing_local_file_with_separator() -> None:
+    body = "<p>src <a href='https://arxiv.org/abs/1'>arXiv</a> ; <a href='./articles/a.pdf'>PDF local</a>.</p>"
+    out, n = fix_xhtml(_xhtml(body), exists=lambda href: False)
+    assert n == 1
+    assert '<a href="https://arxiv.org/abs/1">arXiv</a>.</p>' in out
+
+
+@pytest.mark.unit
+def test_fix_unwraps_nested_link() -> None:
+    out, n = fix_xhtml(_xhtml("<p><a href='#c'>encadré p. <a href='#d'>27</a></a></p><p id='c'/><p id='d'/>"))
+    assert n == 1
+    assert '<a href="#c">encadré p. 27</a>' in out
+
+
+@pytest.mark.unit
+def test_fix_repairs_composite_anchor_or_unwraps_dead_link() -> None:
+    body = "<p id='c'>(cf. p. <a href='#c__z'>142</a>) <a href='#nulle'>ici</a></p>"
+    out, n = fix_xhtml(_xhtml(body), anchor_ok=lambda href: href.endswith("#c"))
+    assert n == 2
+    assert '(cf. p. <a href="#c">142</a>) ici</p>' in out
+
+
+@pytest.mark.unit
+def test_fix_wraps_non_li_list_children_and_drops_br() -> None:
+    body = "<ol> <span class='lofToc'>4.1 <a href='#f'>Fig</a></span><br /><span>5.1</span><br /> <li>Doc</li></ol>"
+    out, n = fix_xhtml(_xhtml(body))
+    assert n == 4
+    assert "<br" not in out
+    assert '<li><span class="lofToc">4.1 <a href="#f">Fig</a></span></li><li><span>5.1</span></li>' in out
+    assert "<li>Doc</li></ol>" in out
+
+
+@pytest.mark.unit
+def test_fix_opf_recomputes_mathml_property_and_drops_empty_creator() -> None:
+    opf = (
+        "<metadata><dc:title>T</dc:title>\n<dc:creator></dc:creator>\n</metadata><manifest>"
+        "<item href='a.xhtml' id='a' media-type='application/xhtml+xml' properties='mathml'></item>"
+        "<item href='b.xhtml' id='b' media-type='application/xhtml+xml'/>"
+        "<item href='nav.xhtml' id='n' media-type='application/xhtml+xml' properties='nav mathml'></item>"
+        "<item href='c.css' id='c' media-type='text/css'/></manifest>"
+    )
+    out, n = fix_opf(opf, "OEBPS", {"OEBPS/b.xhtml", "OEBPS/nav.xhtml"})
+    assert n == 3
+    assert "dc:creator" not in out
+    assert "<item href='a.xhtml' id='a' media-type='application/xhtml+xml'></item>" in out
+    assert "<item href='b.xhtml' id='b' media-type='application/xhtml+xml' properties='mathml'/>" in out
+    assert "properties='nav mathml'" in out
+
+
+@pytest.mark.unit
+def test_postfix_epub_removes_mathml4_attributes_and_fixes_manifest(tmp_path: Path) -> None:
+    math = (
+        "<math xmlns='http://www.w3.org/1998/Math/MathML'><mstyle intent=':unit'><mi>Hz</mi></mstyle>"
+        "<mtext class='MathClass-bin' stretchy='false'>∗</mtext><mo stretchy='false'>=</mo></math>"
+    )
+    src = tmp_path / "in.epub"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr(
+            "OEBPS/content.opf",
+            "<package><metadata><dc:title>T</dc:title></metadata><manifest>"
+            "<item href='ch1.xhtml' id='c1' media-type='application/xhtml+xml'/>"
+            "<item href='ch2.xhtml' id='c2' media-type='application/xhtml+xml' properties='mathml'/>"
+            "</manifest></package>",
+        )
+        z.writestr("OEBPS/ch1.xhtml", _xhtml(math))
+        z.writestr("OEBPS/ch2.xhtml", _xhtml("<p>sans formule</p>"))
+    dst = tmp_path / "out.epub"
+    stats = postfix_epub(src, dst)
+    assert stats["mathml"] == 2
+    assert stats["opf"] == 2
+    with zipfile.ZipFile(dst) as z:
+        text = z.read("OEBPS/ch1.xhtml").decode()
+        opf = z.read("OEBPS/content.opf").decode()
+    assert "intent" not in text
+    assert "<mtext class='MathClass-bin'>" in text
+    assert "<mo stretchy='false'>=</mo>" in text
+    assert "<item href='ch1.xhtml' id='c1' media-type='application/xhtml+xml' properties='mathml'/>" in opf
+    assert "<item href='ch2.xhtml' id='c2' media-type='application/xhtml+xml'/>" in opf
+
+
+@pytest.mark.unit
+def test_fix_keeps_doctype_and_returns_invalid_xml_unchanged() -> None:
+    out, _ = fix_xhtml(_xhtml("<p>ok</p>"))
+    assert out.startswith("<!DOCTYPE html>")
+    broken = "<html><p>non fermé</html>"
+    assert fix_xhtml(broken) == (broken, 0)
+
+
+@pytest.mark.unit
+def test_postfix_epub_fills_title_removes_rowlines_and_keeps_mimetype_first(tmp_path: Path) -> None:
+    src = _make_epub(
+        tmp_path / "in.epub",
+        {"OEBPS/ch1.xhtml": _xhtml("<math xmlns='http://www.w3.org/1998/Math/MathML'><mtable rowlines=''/></math>")},
+    )
+    dst = tmp_path / "out.epub"
+    stats = postfix_epub(src, dst)
+    assert stats["title"] == 1
+    assert stats["rowlines"] == 1
+    with zipfile.ZipFile(dst) as z:
+        first = z.infolist()[0]
+        assert first.filename == "mimetype"
+        assert first.compress_type == zipfile.ZIP_STORED
+        text = z.read("OEBPS/ch1.xhtml").decode()
+    assert "<title>Mon livre</title>" in text
+    assert "rowlines" not in text
+
+
+@pytest.mark.unit
+def test_postfix_epub_checks_local_links_and_anchors_across_files(tmp_path: Path) -> None:
+    src = _make_epub(
+        tmp_path / "in.epub",
+        {
+            "OEBPS/a.xhtml": _xhtml("<p><a href='b.xhtml#ici'>ok</a> <a href='b.xhtml#absente'>mort</a></p>"),
+            "OEBPS/b.xhtml": _xhtml("<p id='ici'>cible</p>"),
+        },
+    )
+    dst = tmp_path / "out.epub"
+    postfix_epub(src, dst)
+    with zipfile.ZipFile(dst) as z:
+        text = z.read("OEBPS/a.xhtml").decode()
+    assert '<a href="b.xhtml#ici">ok</a>' in text
+    assert "mort</p>" in text and "absente" not in text
+
+
+# --- EPUBCheck -----------------------------------------------------------------
+
+
+EPUBCHECK_JSON = {
+    "checker": {"nFatal": 0, "nError": 1, "nWarning": 2, "nUsage": 0},
+    "messages": [
+        {
+            "ID": "RSC-005",
+            "severity": "ERROR",
+            "message": "l'élément « div » n'est pas autorisé ici",
+            "locations": [{"path": "OEBPS/ch1.xhtml", "line": 12, "column": 3}],
+        },
+        {"ID": "OPF-085", "severity": "WARNING", "message": "uuid", "locations": []},
+        {"ID": "ACC-001", "severity": "USAGE", "message": "info", "locations": []},
+    ],
+}
+
+
+@pytest.mark.unit
+def test_parse_epubcheck_json_counts_and_locations() -> None:
+    report = epub.parse_epubcheck_json(EPUBCHECK_JSON)
+    assert (report.fatals, report.errors, report.warnings) == (0, 1, 2)
+    assert not report.valid
+    assert report.messages[0].location == "OEBPS/ch1.xhtml:12:3"
+    assert report.messages[0].id == "RSC-005"
+    # les messages d'usage (informatifs) ne sont pas remontés
+    assert [m.severity for m in report.messages] == ["ERROR", "WARNING"]
+
+
+@pytest.mark.unit
+def test_parse_epubcheck_json_valid_when_no_error() -> None:
+    report = epub.parse_epubcheck_json({"checker": {"nFatal": 0, "nError": 0, "nWarning": 0}, "messages": []})
+    assert report.valid
+
+
+@pytest.mark.unit
+def test_find_epubcheck_prefers_env_then_shared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shared = tmp_path / "_shared" / "epub" / "epubcheck" / "epubcheck.jar"
+    shared.parent.mkdir(parents=True)
+    shared.write_text("jar")
+    monkeypatch.delenv("BOOKAI_EPUBCHECK_JAR", raising=False)
+    assert epub.find_epubcheck(tmp_path) == shared
+    custom = tmp_path / "autre.jar"
+    custom.write_text("jar")
+    monkeypatch.setenv("BOOKAI_EPUBCHECK_JAR", str(custom))
+    assert epub.find_epubcheck(tmp_path) == custom
+
+
+@pytest.mark.unit
+def test_find_epubcheck_none_when_absent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BOOKAI_EPUBCHECK_JAR", raising=False)
+    assert epub.find_epubcheck(tmp_path) is None
+
+
+# --- arborescence de build et sortie ----------------------------------------------
+
+
+@pytest.mark.unit
+def test_epub_output_path_uses_tome_or_main_stem(tmp_path: Path) -> None:
+    main = tmp_path / "livre-ia" / "livre-ia.tex"
+    assert epub.epub_output_path(tmp_path, main) == tmp_path / "epub" / "livre-ia.epub"
+    assert epub.epub_output_path(tmp_path, main, tome="tome-2") == tmp_path / "epub" / "tome-2.epub"
+
+
+@pytest.mark.unit
+def test_prepare_build_tree_copies_sources_resolving_symlinks(tmp_path: Path) -> None:
+    project = tmp_path / "livre"
+    (project / "chapitres").mkdir(parents=True)
+    (project / "livre.tex").write_text("main")
+    (project / "chapitres" / "ch1.tex").write_text("ch1")
+    (project / "livre.pdf").write_text("pdf")
+    (project / "livre.aux").write_text("aux")
+    (project / "build").mkdir()
+    (tmp_path / "commun.sty").write_text("style")
+    # liens RELATIFS, comme dans Mes_Livres (../_shared/livre-commun.sty)
+    (project / "commun.sty").symlink_to(Path("..") / "commun.sty")
+    (project / "mort.sty").symlink_to(Path("..") / "absent.sty")
+
+    main_copy = epub.prepare_build_tree(project / "livre.tex", project / "build" / "epub" / "livre")
+
+    root = main_copy.parent
+    assert main_copy.read_text() == "main"
+    assert (root / "chapitres" / "ch1.tex").read_text() == "ch1"
+    assert (root / "commun.sty").read_text() == "style"
+    assert not (root / "commun.sty").is_symlink()
+    assert not (root / "livre.pdf").exists()
+    assert not (root / "livre.aux").exists()
+    assert not (root / "build").exists()
+    assert not (root / "mort.sty").exists()
+
+
+@pytest.mark.unit
+def test_tex4ebook_command_and_env() -> None:
+    cmd = epub.tex4ebook_command("livre.tex")
+    assert cmd[:3] == ["tex4ebook", "-f", "epub3"]
+    assert "-c" in cmd and cmd[cmd.index("-c") + 1] == epub.CFG_NAME
+    assert cmd[-1] == "livre.tex"
+    env = epub.tex4ebook_env({"PATH": "/usr/bin"})
+    assert env["extra_mem_bot"] == env["extra_mem_top"] == epub.EXTRA_MEM
+    assert env["PATH"] == "/usr/bin"
+
+
+@pytest.mark.unit
+def test_cfg_declares_mathml_namespace_option() -> None:
+    assert r"\Preamble{xhtml,mathml,mathmlxmlns}" in epub.TEX4EBOOK_CFG
+    assert r"\label@hyperref" in epub.TEX4EBOOK_CFG
+
+
+# --- API ---------------------------------------------------------------------------
+
+
+def _project(root: Path) -> Path:
+    d = root / "demo"
+    d.mkdir()
+    (d / "book.toml").write_text('[project]\nname = "demo"\n\n[latex]\nmain = "main.tex"\n', encoding="utf-8")
+    (d / "main.tex").write_text(r"\documentclass{book}\begin{document}x\end{document}", encoding="utf-8")
+    return d
+
+
+@pytest.mark.api
+def test_api_compile_epub_returns_path_and_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = _project(tmp_path)
+    calls = {}
+
+    def fake_export(project_dir: Path, main: Path, **kwargs: object) -> epub.EpubResult:
+        calls["main"] = main
+        out = project_dir / "epub" / "main.epub"
+        out.parent.mkdir()
+        out.write_bytes(b"epub")
+        report = epub.parse_epubcheck_json({"checker": {"nFatal": 0, "nError": 0, "nWarning": 1}, "messages": []})
+        return epub.EpubResult(True, 12.5, 0, "fin", out, {"title": 1}, report)
+
+    monkeypatch.setattr(epub, "export_epub", fake_export)
+    monkeypatch.setattr(epub, "tex4ebook_available", lambda: True)
+    client = TestClient(create_app(WebSettings(books_root=tmp_path)))
+    r = client.post("/api/projects/demo/compile", json={"variant": "epub"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["success"] is True
+    assert body["epub_path"] == "epub/main.epub"
+    assert body["pdf_path"] is None
+    assert body["epubcheck"]["warnings"] == 1
+    assert body["epubcheck"]["valid"] is True
+    assert calls["main"] == project / "main.tex"
+
+
+@pytest.mark.api
+def test_api_compile_epub_500_when_tex4ebook_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _project(tmp_path)
+    monkeypatch.setattr(epub, "tex4ebook_available", lambda: False)
+    client = TestClient(create_app(WebSettings(books_root=tmp_path)))
+    r = client.post("/api/projects/demo/compile", json={"variant": "epub"})
+    assert r.status_code == 500
+    assert "tex4ebook" in r.json()["detail"]
+
+
+@pytest.mark.api
+def test_api_compile_rejects_unknown_variant(tmp_path: Path) -> None:
+    _project(tmp_path)
+    client = TestClient(create_app(WebSettings(books_root=tmp_path)))
+    r = client.post("/api/projects/demo/compile", json={"variant": "mobi"})
+    assert r.status_code == 400
+
+
+# --- intégration réelle (tex4ebook installé) ------------------------------------------
+
+
+@pytest.mark.slow
+@pytest.mark.integration
+@pytest.mark.skipif(not epub.tex4ebook_available(), reason="tex4ebook absent")
+def test_export_epub_end_to_end(tmp_path: Path) -> None:
+    project = tmp_path / "livre"
+    project.mkdir()
+    main = project / "livre.tex"
+    main.write_text(
+        "\\documentclass{book}\n\\usepackage{amsmath}\n\\title{Test}\n\\begin{document}\n"
+        "\\chapter{A}\nFormule $x_{\\text{in}} < 2$.\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    jar = epub.find_epubcheck(Path(os.environ.get("BOOKAI_BOOKS_ROOT", Path.home() / "Mes_Livres")))
+    result = epub.export_epub(project, main, epubcheck_jar=jar, timeout=300)
+    assert result.success, result.log_tail
+    assert result.epub_path == project / "epub" / "livre.epub"
+    assert result.epub_path.is_file()
+    assert not (project / "livre.4ct").exists()  # dossier source laissé propre
+    if jar is not None:
+        assert result.report is not None and result.report.valid, result.report
+
+
+@pytest.mark.api
+def test_api_compile_chapter_does_not_accept_epub(tmp_path: Path) -> None:
+    """L'EPUB porte sur le livre entier : la préview de chapitre le refuse."""
+    _project(tmp_path)
+    client = TestClient(create_app(WebSettings(books_root=tmp_path)))
+    r = client.post("/api/projects/demo/compile-chapter", json={"chapter": "main.tex", "variant": "epub"})
+    assert r.status_code in (400, 500)  # 500 si latexmk absent sur la machine de test
+    assert r.status_code != 200
+
+
+# --- CLI : bookai export epub ----------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_find_epubcheck_for_project_walks_up_to_shared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BOOKAI_EPUBCHECK_JAR", raising=False)
+    jar = tmp_path / "_shared" / "epub" / "epubcheck" / "epubcheck.jar"
+    jar.parent.mkdir(parents=True)
+    jar.write_text("jar")
+    nested = tmp_path / "Pedagogie" / "fascicule"
+    nested.mkdir(parents=True)
+    assert epub.find_epubcheck_for_project(nested) == jar
+
+
+@pytest.mark.unit
+def test_cli_export_epub_reports_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from typer.testing import CliRunner
+
+    from bookai.cli import app
+
+    project = _project(tmp_path)
+
+    def fake_export(project_dir: Path, main: Path, **kwargs: object) -> epub.EpubResult:
+        out = project_dir / "epub" / "main.epub"
+        report = epub.parse_epubcheck_json(
+            {
+                "checker": {"nFatal": 0, "nError": 1, "nWarning": 0},
+                "messages": [{"ID": "RSC-005", "severity": "ERROR", "message": "div interdit", "locations": []}],
+            }
+        )
+        return epub.EpubResult(False, 3.0, 1, "log", out, {}, report)
+
+    monkeypatch.setattr(epub, "export_epub", fake_export)
+    monkeypatch.setattr(epub, "tex4ebook_available", lambda: True)
+    monkeypatch.chdir(project)
+    result = CliRunner().invoke(app, ["export", "epub"])
+    assert result.exit_code == 2, result.output
+    assert "main.epub" in result.output
+    assert "1 erreur" in result.output
+    assert "RSC-005" in result.output
+
+
+@pytest.mark.api
+def test_api_serves_epub_file_as_binary(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    (project / "epub").mkdir()
+    (project / "epub" / "main.epub").write_bytes(b"PK\x03\x04epub")
+    client = TestClient(create_app(WebSettings(books_root=tmp_path)))
+    r = client.get("/api/projects/demo/files/epub/main.epub/raw")
+    assert r.status_code == 200
+    assert r.content == b"PK\x03\x04epub"
+    assert r.headers["content-type"].startswith("application/epub+zip")

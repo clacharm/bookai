@@ -1,0 +1,229 @@
+"""Modèles Pydantic pour book.toml."""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
+from bookai.errors import ConfigError
+
+
+class ProjectMeta(BaseModel):
+    name: str
+    type: Literal["single-book", "collection"] = "single-book"
+    language: str = "fr"
+    author: str | None = None
+    license: str | None = None
+    subtitle: str | None = None
+    year: int | None = None
+
+
+class StructureConfig(BaseModel):
+    mode: Literal["mono-volume", "multi-volume"] = "mono-volume"
+    volumes: list[str] = Field(default_factory=list)
+
+
+class FormatsConfig(BaseModel):
+    primary: Literal["latex", "markdown"] = "latex"
+    secondary: list[str] = Field(default_factory=list)
+    exports: list[str] = Field(default_factory=lambda: ["pdf"])
+
+
+class VariantConfig(BaseModel):
+    """Version d'un document (ex. étudiant / enseignant).
+
+    Le PDF s'appelle ``<nom><suffix>.pdf`` ; ``preamble`` est du code TeX placé
+    avant ``\\input`` du document (ex. ``\\PassOptionsToPackage{corrige}{lpmve}``).
+    """
+
+    name: str
+    label: str | None = None
+    suffix: str = ""
+    preamble: str = ""
+
+    @field_validator("name", "suffix")
+    @classmethod
+    def _safe(cls, value: str) -> str:
+        if not all(c.isalnum() or c in "_-." for c in value) or value.startswith("."):
+            raise ValueError(f"caractères non autorisés : {value!r}")
+        return value
+
+
+class LatexConfig(BaseModel):
+    main: str = "sources/main.tex"
+    compiler: str = "latexmk"
+    command: str = "latexmk -pdf -interaction=nonstopmode"
+    # Timeout (secondes) d'une compilation. Un gros livre compile a froid
+    # (aux/biber a reconstruire) peut depasser largement 300 s ; le process
+    # tue en plein vol laissait des aux partiels (symptome : « ca finit par
+    # passer en recliquant »). Ajustable par livre dans book.toml [latex].
+    timeout: int = 600
+    # Dossiers (relatifs au projet) ajoutés à TEXINPUTS, récursivement : un style
+    # placé à la racine (ex. lpmve.sty) devient visible depuis tous les sous-dossiers.
+    texinputs: list[str] = Field(default_factory=list)
+    # Fichiers .tex (relatifs au projet) compilés AVANT le main, avec la même commande :
+    # un document « complet » qui assemble leurs PDF (\includepdf) en dépend.
+    prebuild: list[str] = Field(default_factory=list)
+    # Autres versions du document principal (ex. enseignant, avec les corrigés) :
+    # ``[[latex.versions]] name = "enseignant", label = "Enseignant",
+    # preamble = "\\PassOptionsToPackage{corrections}{livre-fascicule}"``. Chacune
+    # se compile par un wrapper (préambule puis \input du main) ; son PDF s'appelle
+    # ``<titre> (<label>).pdf``. Sans versions, les boutons de l'interface sont grisés.
+    versions: list[VariantConfig] = Field(default_factory=list)
+
+    @field_validator("versions")
+    @classmethod
+    def _versions_uniques(cls, value: list[VariantConfig]) -> list[VariantConfig]:
+        noms = [v.name for v in value]
+        reserves = {"standard", "ereader", "epub", "toutes"}
+        if len(set(noms)) != len(noms) or reserves & set(noms):
+            raise ValueError(f"noms de versions en double ou réservés ({', '.join(sorted(reserves))}) : {noms}")
+        return value
+
+
+class DocumentsConfig(BaseModel):
+    """Projet « recueil de documents autonomes » (supports de cours, fiches...)."""
+
+    include: list[str] = Field(default_factory=lambda: ["**/*.tex"])
+    exclude: list[str] = Field(default_factory=list)
+    variants: list[VariantConfig] = Field(default_factory=list)
+    # Motifs de noms de fichiers auxquels s'appliquent les versions ; les autres
+    # documents produisent un seul PDF (<nom>.pdf).
+    variants_apply: list[str] = Field(default_factory=lambda: ["*"])
+
+
+class LibraryConfig(BaseModel):
+    """Présentation du livre dans la bibliothèque ([library] du book.toml)."""
+
+    keywords: list[str] = Field(default_factory=list)
+    # Image de couverture (relative au projet) ; sinon figures/couverture.* puis page 1 du PDF
+    cover: str | None = None
+    # Couleur de la tranche (#RRGGBB) ; sinon colPrincipal de livre-couleur.sty
+    color: str | None = None
+    # Titre affiché (bibliothèque, nom des PDF) ; sinon lu dans le .tex principal
+    title: str | None = None
+    # Type de document (rangement de la bibliothèque) ; sinon déduit du .tex principal
+    kind: Literal["livre", "fascicule", "article", "autre"] | None = None
+    # Collection (série de tomes) et rang du livre dans cette collection
+    collection: str | None = None
+    volume: int | None = None
+
+    @field_validator("keywords")
+    @classmethod
+    def _clean_keywords(cls, value: list[str]) -> list[str]:
+        seen: dict[str, str] = {}
+        for kw in value:
+            kw = " ".join(kw.split())
+            if kw:
+                seen.setdefault(kw.casefold(), kw)
+        return list(seen.values())
+
+
+class GitConfig(BaseModel):
+    require_clean_before_ai_changes: bool = True
+    require_commit_message: bool = True
+    remote: str = "origin"
+    main_branch: str = "main"
+    # Surcharges des réglages Git globaux de bookai (None : réglage global)
+    provider: Literal["github", "gitlab"] | None = None
+    owner: str | None = None  # compte/organisation GitHub ou espace GitLab
+    repo_name: str | None = None
+    visibility: Literal["private", "internal", "public"] | None = None
+
+
+class AILLMConfig(BaseModel):
+    default: Literal["local", "remote", "none"] = "local"
+    local_backend: str | None = "ollama"
+    local_model: str | None = None
+    remote_enabled: bool = False
+
+
+class CorrectionConfig(BaseModel):
+    default_providers: list[str] = Field(default_factory=lambda: ["languagetool"])
+    mode: Literal["orthographe", "style-leger"] = "orthographe"
+    interactive: bool = True
+
+
+class TranslationConfig(BaseModel):
+    """Traduction du livre dans le même projet (``[[translations]]`` du book.toml, tenu à jour par bookai).
+
+    Sources traduites dans ``traduction/<lang>/`` (même arborescence que l'original),
+    document principal ``<main>-<lang>.tex`` à côté de l'original, PDF ``<main>-<lang>.pdf``.
+    ``untranslated`` : marque des paragraphes pas encore traduits, laissés dans la langue
+    d'origine (``couleur`` : texte en orange ; ``marge`` : « VO » en marge ; ``aucun``).
+    """
+
+    lang: str
+    main: str
+    pdf: str | None = None
+    models: list[str] = Field(default_factory=list)
+    updated: str | None = None
+    translated: int = 0
+    total: int = 0
+    untranslated: Literal["couleur", "marge", "aucun"] = "couleur"
+
+
+class BookaiConfig(BaseModel):
+    project: ProjectMeta
+    structure: StructureConfig = Field(default_factory=StructureConfig)
+    formats: FormatsConfig = Field(default_factory=FormatsConfig)
+    latex: LatexConfig = Field(default_factory=LatexConfig)
+    git: GitConfig = Field(default_factory=GitConfig)
+    ai: dict[str, AILLMConfig] = Field(default_factory=dict)  # supporte [ai.llm]
+    correction: CorrectionConfig = Field(default_factory=CorrectionConfig)
+    # Métadonnées libres du format fascicule ([meta] : type, public, ects...)
+    meta: dict[str, Any] = Field(default_factory=dict)
+    documents: DocumentsConfig | None = None
+    library: LibraryConfig = Field(default_factory=LibraryConfig)
+    # Commandes du projet lancées depuis bookai à la racine (ex. assembler les fascicules)
+    tasks: dict[str, str] = Field(default_factory=dict)
+    # Traductions du livre dans ce projet (livre-fr.tex → livre-fr.pdf)
+    translations: list[TranslationConfig] = Field(default_factory=list)
+
+
+def _normalize(data: dict[str, Any], path: Path) -> dict[str, Any]:
+    """Ramène les deux formats de book.toml au format bookai.
+
+    - format bookai : section ``[project]`` (name, type, language, author...) ;
+    - format fascicule : section ``[book]`` (title, subtitle, authors, year,
+      language), utilisé par les fascicules pédagogiques.
+
+    ``[project]`` l'emporte si les deux sont présents. Le fichier n'est jamais
+    réécrit : la conversion n'existe qu'en mémoire.
+    """
+    if "project" in data:
+        return data
+    book = data.get("book")
+    if not isinstance(book, dict):
+        raise ConfigError(f"book.toml sans section [project] ni [book] : {path}")
+    authors = book.get("authors")
+    project: dict[str, Any] = {
+        "name": book.get("title") or path.parent.name,
+        "language": book.get("language", "fr"),
+        "author": ", ".join(authors) if isinstance(authors, list) else book.get("author"),
+        "subtitle": book.get("subtitle"),
+        "year": book.get("year"),
+        "license": book.get("license"),
+    }
+    return {**data, "project": {k: v for k, v in project.items() if v is not None}}
+
+
+def load_book_toml(path: Path) -> BookaiConfig:
+    """Charge et valide un book.toml (format bookai ou format fascicule).
+
+    Raises:
+        ConfigError : si le fichier est introuvable ou invalide.
+    """
+    if not path.is_file():
+        raise ConfigError(f"book.toml introuvable : {path}")
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"book.toml invalide : {exc}") from exc
+    try:
+        return BookaiConfig.model_validate(_normalize(data, path))
+    except ValidationError as exc:
+        raise ConfigError(f"book.toml validation : {exc}") from exc

@@ -1,0 +1,45 @@
+# Python (anticipation v0.1)
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# uv
+.venv/
+.uv-cache/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# macOS
+.DS_Store
+
+# Frontend
+frontend/node_modules
+frontend/dist
+frontend/.vite
+
+# npm n'a rien à faire à la racine (le frontend est dans frontend/)
+/node_modules/
+/package.json
+/package-lock.json
+
+# GUI compilée copiée par scripts/build-gui.sh (embarquée dans le sidecar)
+src/bookai/web/static/
+
+# App desktop (Tauri + sidecar PyInstaller)
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/binaries/
+desktop/src-tauri/gen/
+desktop/sidecar/build/
+desktop/sidecar/dist/
