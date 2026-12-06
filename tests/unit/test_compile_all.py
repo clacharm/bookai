@@ -259,3 +259,41 @@ def test_dry_run_lists_epubs(books: Path) -> None:
         result = _run(books, "--dry-run", "--epub")
     assert result.exit_code == 0, result.output
     assert "3 EPUB" in result.output
+
+
+def test_epub_skips_pdf_assemblies(books: Path) -> None:
+    """Un fascicule qui assemble des PDF (\\includepdf) n'a pas de texte à convertir en EPUB."""
+    (books / "Pedagogie/BUT/GEII/solo/livre.tex").write_text(
+        "\\documentclass{article}\\begin{document}\\includepdf[pages=-]{cours.pdf}\\end{document}", encoding="utf-8"
+    )
+    ok = CompileResult(True, 0.1, 0, "")
+    with (
+        patch("bookai.commands.compile_all_cmd.latexmk_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.run_prebuild", return_value=None),
+        patch("bookai.commands.compile_all_cmd.run_latexmk_variant", return_value=ok),
+        patch("bookai.commands.compile_all_cmd.epub.tex4ebook_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.epub.export_epub", side_effect=_epub_result) as export,
+    ):
+        result = _run(books, "--epub")
+    assert result.exit_code == 0, result.output
+    assert export.call_count == 2
+    assert "2/2 EPUB" in result.output
+    assert "1 assemblage(s) de PDF sans EPUB" in result.output
+
+
+def test_pdf_assembly_detection(tmp_path: Path) -> None:
+    from bookai.commands.compile_all_cmd import _is_pdf_assembly
+
+    main = tmp_path / "f.tex"
+    main.write_text("\\partie{Cours}{x}\n\\includepdf[pages=-]{cours.pdf}\n", encoding="utf-8")
+    assert _is_pdf_assembly(main)
+    main.write_text("\\chapter{Un}\n\\includepdf{annexe.pdf}\n\\input{chapitres/ch2}\n", encoding="utf-8")
+    assert not _is_pdf_assembly(main)  # un vrai livre avec une annexe en PDF
+    main.write_text("% \\includepdf{x.pdf}\n\\section{A}\n", encoding="utf-8")
+    assert not _is_pdf_assembly(main)
+    main.write_text(
+        "\\section*{Introduction}\ntexte\n\\includepdf{cours.pdf}\n\\includepdf{td.pdf}\n", encoding="utf-8"
+    )
+    assert _is_pdf_assembly(main)  # courte introduction puis PDF assemblés
+    main.write_text("\\section{Résumé}\n\\includepdf{annexe.pdf}\n", encoding="utf-8")
+    assert not _is_pdf_assembly(main)  # article avec une seule annexe en PDF

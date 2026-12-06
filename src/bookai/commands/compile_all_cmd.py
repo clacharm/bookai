@@ -80,6 +80,27 @@ def _tome_of(project: BookaiProject, main: Path) -> str | None:
     return main.parent.name
 
 
+_INCLUDEPDF = re.compile(r"(?m)^[^%\n]*\\includepdf\b")
+_BOOK_CONTENT = re.compile(r"(?m)^[^%\n]*\\(?:input|include|chapter)\b")
+_SECTION = re.compile(r"(?m)^[^%\n]*\\section\b")
+
+
+def _is_pdf_assembly(main: Path) -> bool:
+    """Fascicule qui assemble des PDF déjà compilés (\\includepdf) : pas de texte à convertir en EPUB.
+
+    Plusieurs PDF inclus sans chapitre ni fichier inclus (une courte introduction est permise),
+    ou un seul PDF sans aucune section.
+    """
+    try:
+        text = main.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    pdfs = len(_INCLUDEPDF.findall(text))
+    if pdfs == 0 or _BOOK_CONTENT.search(text):
+        return False
+    return pdfs >= 2 or not _SECTION.search(text)
+
+
 def _export_one_epub(
     project: BookaiProject,
     main: Path,
@@ -152,6 +173,7 @@ def compile_all_cmd(
     copied: set[str] = set()
     epub_planned = 0
     epub_ok = 0
+    assemblies = 0  # fascicules qui assemblent des PDF : pas d'EPUB
 
     variants = ("standard", "ereader") if variant == PdfVariant.both else (variant.value,)
     succeeded = 0
@@ -186,12 +208,14 @@ def compile_all_cmd(
                 continue
             valid.append(main)
             planned += len(variants)
-            epub_planned += int(with_epub)
+            assembly = with_epub and _is_pdf_assembly(main)
+            epub_planned += int(with_epub and not assembly)
+            assemblies += int(assembly)
             if dry_run:
                 title = compilation_title(project_dir, cfg, main) or main.stem
                 for pdf_variant in variants:
                     console.print(f"{main.relative_to(root)} → {title} ({pdf_variant})", markup=False)
-                if with_epub:
+                if with_epub and not assembly:
                     console.print(f"{main.relative_to(root)} → {title} (EPUB)", markup=False)
         if dry_run or not valid:
             continue
@@ -235,7 +259,7 @@ def compile_all_cmd(
                             failures.append(target_label)
                             console.print(f"[red]✗ {target_label} (exit={result.return_code})[/red]")
                             console.print(result.log_tail, markup=False)
-                    if with_epub:
+                    if with_epub and not _is_pdf_assembly(main):
                         epub_ok += _export_one_epub(project, main, env, output_dir, copied, failures, root)
         except (CompileBusy, LatexCompileError, OSError) as exc:
             failures.append(label)
@@ -244,11 +268,13 @@ def compile_all_cmd(
     if dry_run:
         console.print(f"Simulation : {planned} compilation(s) prévue(s), {skipped} recueil(s) de documents exclus.")
         if with_epub:
-            console.print(f"Simulation : {epub_planned} EPUB prévu(s).")
+            console.print(f"Simulation : {epub_planned} EPUB prévu(s), {assemblies} assemblage(s) de PDF sans EPUB.")
     else:
         console.print(f"Bilan : {succeeded}/{planned} PDF compilés, {skipped} recueil(s) de documents exclus.")
         if with_epub:
-            console.print(f"EPUB : {epub_ok}/{epub_planned} EPUB exportés.")
+            console.print(
+                f"EPUB : {epub_ok}/{epub_planned} EPUB exportés, {assemblies} assemblage(s) de PDF sans EPUB."
+            )
         if output_dir is not None:
             console.print(f"Sortie : {len(copied)} fichier(s) copié(s) dans {output_dir}")
     if failures:

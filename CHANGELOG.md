@@ -9,7 +9,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 - `bookai compile-all --epub` : exporte aussi l'EPUB de chaque livre et tome (tex4ebook,
   EPUBCheck), après ses PDF. `--sortie DOSSIER` copie tous les PDF et EPUB produits dans un
   seul dossier, nommés d'après le titre de chaque livre (« Titre (2) » si deux titres se
-  répètent).
+  répètent). Les fascicules qui assemblent des PDF déjà compilés (`\includepdf`) n'ont pas
+  d'EPUB : ils sont comptés à part au lieu d'échouer.
 
 ### Modifié
 
