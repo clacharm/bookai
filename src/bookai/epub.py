@@ -149,6 +149,62 @@ def find_epubcheck_for_project(project_dir: Path) -> Path | None:
     return find_epubcheck(None)
 
 
+# make4ht cherche les erreurs du journal avec le motif « [^:]+%:%d+%:.+ » sur tout le texte :
+# coût quadratique, plus de 30 min par passe sur un journal de 2 Mo sans erreur (gros tome).
+# Ce fichier de construction remplace Make.testlogfile par la même vérification, ligne par ligne.
+FAST_LOGCHECK_MK4 = r"""
+-- bookai : vérification du journal LaTeX en temps linéaire (voir epub.py).
+local bookai_log = logging.new("htlatex")
+Make.testlogfile = function(par)
+  local mkutils = require("mkutils")
+  local logfile = mkutils.file_in_builddir(par.input .. ".log", par)
+  local f = io.open(logfile, "r")
+  if not f then
+    bookai_log:warning("Make4ht: cannot open log file " .. logfile)
+    return 1
+  end
+  local content = f:read("*a")
+  f:close()
+  local tail = content:sub(-1256)
+  if par.interaction ~= "errorstopmode" then
+    local has_error = content:find("\n!", 1, true) ~= nil
+    if not has_error then
+      for line in content:gmatch("[^\n]+") do
+        if line:match("^[^:]+:%d+:.") then
+          has_error = true
+          break
+        end
+      end
+    end
+    if has_error then
+      local errors = require("make4ht-errorlogparser").parse(content)
+      if #errors > 0 then
+        bookai_log:error("Compilation errors in the htlatex run")
+        bookai_log:error("Filename", "Line", "Message")
+        for _, err in ipairs(errors) do
+          bookai_log:error(err.filename or "?", err.line or "?", err.error)
+          bookai_log:status(err.context)
+        end
+      end
+    end
+  end
+  if tail:match("No pages of output") or tail:match("TeX capacity exceeded, sorry")
+    or tail:match("That makes 100 errors") or tail:match("Emergency stop") then
+    return 1
+  end
+  return 0
+end
+"""
+
+
+def install_build_file(build_dir: Path, main_stem: str) -> Path:
+    """Pose (ou complète) ``<main>.mk4``, que tex4ebook charge de lui-même : journal lu en temps linéaire."""
+    target = build_dir / f"{main_stem}.mk4"
+    existing = target.read_text(encoding="utf-8") if target.is_file() else ""
+    target.write_text(existing.rstrip("\n") + ("\n" if existing else "") + FAST_LOGCHECK_MK4, encoding="utf-8")
+    return target
+
+
 def epub_output_path(project_dir: Path, main: Path, tome: str | None = None, title: str | None = None) -> Path:
     return project_dir / "epub" / f"{title or tome or main.stem}.epub"
 
@@ -269,6 +325,7 @@ def export_epub(
     build_dir = project_dir / "build" / "epub" / name
     main_copy = prepare_build_tree(main, build_dir, link_siblings=tome is not None and main.parent != project_dir)
     (build_dir / CFG_NAME).write_text(TEX4EBOOK_CFG, encoding="utf-8")
+    install_build_file(build_dir, main_copy.stem)
 
     start = time.monotonic()
     try:

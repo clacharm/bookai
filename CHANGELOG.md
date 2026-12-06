@@ -16,6 +16,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 - EPUB d'un tome : les dossiers voisins du tome (`latex_styles`, autres tomes) sont visibles
   depuis la copie de travail de tex4ebook ; `../latex_styles/style.sty` n'y était pas trouvé.
+- EPUB d'un gros livre : tex4ebook passait plus de 30 min par passe LaTeX à chercher des
+  erreurs dans le journal (motif à coût quadratique de make4ht). bookai pose un fichier de
+  construction qui fait la même vérification ligne par ligne : quelques centièmes de seconde.
 - Titre d'un livre : les symboles mathématiques (`$\leftrightarrow$`, `$\times$`…) deviennent
   ↔, × dans les noms de fichier au lieu de laisser « $$ ».
 

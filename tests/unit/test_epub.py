@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -478,3 +480,57 @@ def test_api_serves_epub_file_as_binary(tmp_path: Path) -> None:
     assert r.status_code == 200
     assert r.content == b"PK\x03\x04epub"
     assert r.headers["content-type"].startswith("application/epub+zip")
+
+
+# --- Analyse rapide du journal LaTeX par make4ht ---------------------------------------
+
+
+@pytest.mark.unit
+def test_build_file_written_next_to_main(tmp_path: Path) -> None:
+    epub.install_build_file(tmp_path, "livre")
+    content = (tmp_path / "livre.mk4").read_text(encoding="utf-8")
+    assert "Make.testlogfile" in content
+
+
+@pytest.mark.unit
+def test_build_file_appended_to_project_build_file(tmp_path: Path) -> None:
+    (tmp_path / "livre.mk4").write_text('Make:match("html$", "tidy")\n', encoding="utf-8")
+    epub.install_build_file(tmp_path, "livre")
+    content = (tmp_path / "livre.mk4").read_text(encoding="utf-8")
+    assert content.startswith('Make:match("html$", "tidy")')
+    assert "Make.testlogfile" in content
+
+
+_LUA_HARNESS = r"""
+Make = {}
+logging = {new = function() return {warning = print, error = print, status = print, info = print} end}
+package.preload["mkutils"] = function()
+  return {file_in_builddir = function(name) return name end}
+end
+package.preload["make4ht-errorlogparser"] = function()
+  return {parse = function() return {} end, get_missing_4ht_files = function() return {} end}
+end
+dofile(arg[1])
+local t = os.clock()
+local status = Make.testlogfile({input = arg[2], interaction = "batchmode"})
+io.write(status, " ", string.format("%.2f", os.clock() - t))
+"""
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(shutil.which("texlua") is None, reason="texlua absent")
+@pytest.mark.parametrize(
+    ("ending", "expected"),
+    [("Output written on livre.dvi (1219 pages).\n", "0"), ("! Emergency stop.\n", "1")],
+)
+def test_fast_logcheck_is_linear_and_detects_fatal_errors(tmp_path: Path, ending: str, expected: str) -> None:
+    """Le motif « [^:]+:%d+:.+ » de make4ht est quadratique : 30 min sur un journal de 2 Mo."""
+    epub.install_build_file(tmp_path, "livre")
+    (tmp_path / "harness.lua").write_text(_LUA_HARNESS, encoding="utf-8")
+    line = "Overfull \\hbox (12.3pt too wide) in paragraph at lines 10--12 [] \\T1/lmr/m/n/10 texte sans deux-points\n"
+    (tmp_path / "livre.log").write_text(line * 20_000 + ending, encoding="utf-8")
+    out = subprocess.run(
+        ["texlua", "harness.lua", "livre.mk4", "livre"], cwd=tmp_path, capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert out[-2] == expected
+    assert float(out[-1]) < 2.0
