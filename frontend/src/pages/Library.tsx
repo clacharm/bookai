@@ -18,6 +18,7 @@ import {
   type BookKind,
 } from "../lib/api";
 import { LoadingBlock } from "../components/ui";
+import { SendToBooksButton } from "../components/SendToBooksButton";
 
 const FORMATS: BookFormat[] = ["pdf", "liseuse", "epub"];
 const NO_KEYWORD = "__none__";
@@ -170,6 +171,13 @@ function BookTile({
             {FORMAT_LABELS[f]}
           </button>
         ))}
+        {!selecting && (
+          <SendToBooksButton
+            id={book.id}
+            title={book.title}
+            disabled={!book.formats.pdf}
+          />
+        )}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1">
         {book.keywords.map((k) => (

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from fastapi import APIRouter
 
 from bookai import __version__ as bookai_version
@@ -20,4 +22,5 @@ def health() -> HealthResponse:
     return HealthResponse(
         bookai_version=bookai_version,
         latex_correct_version=lc_version,
+        books_export=sys.platform == "darwin",
     )

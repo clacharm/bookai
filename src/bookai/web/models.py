@@ -12,6 +12,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     bookai_version: str
     latex_correct_version: str | None
+    books_export: bool = False  # l'app Livres (macOS) peut recevoir les PDF
 
 
 class VolumeInfo(BaseModel):

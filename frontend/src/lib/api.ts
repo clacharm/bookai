@@ -120,6 +120,8 @@ export interface HealthResponse {
   status: "ok";
   bookai_version: string;
   latex_correct_version: string | null;
+  /** L'app Livres de macOS peut recevoir les PDF (backend sous macOS). */
+  books_export?: boolean;
 }
 
 export async function fetchProjects(): Promise<ProjectSummary[]> {

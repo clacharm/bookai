@@ -144,7 +144,7 @@ class ExportBooksRequest(BaseModel):
 class ExportBooksResponse(BaseModel):
     exported: list[str]  # titres envoyés à Livres
     skipped: dict[str, str] = {}  # slug -> raison
-    stale: list[str] = []  # titres dont le fichier envoyé est plus ancien que le PDF normal
+    stale: list[str] = []  # titres dont le fichier envoyé est plus ancien que le PDF normal ou les sources
 
 
 def _open_in_books(paths: list[Path]) -> None:
@@ -172,12 +172,13 @@ def export_to_books(req: ExportBooksRequest, settings: WebSettings = Depends(_ge
             continue
         try:
             cfg = load_book_toml(project_dir / "book.toml")
+            volume_dir = None
             if volume is not None:
                 found = library.volume_cfg(cfg, project_dir, volume)
                 if found is None:
                     result.skipped[book_id] = "tome introuvable"
                     continue
-                cfg = found[0]
+                cfg, volume_dir = found
             deliverables = library.find_deliverables(project_dir, cfg, is_volume=volume is not None).as_dict()
             # Repli : la liseuse retombe sur le PDF, l'EPUB n'a pas de repli.
             rel = deliverables[req.format] or (deliverables["pdf"] if req.format == "liseuse" else None)
@@ -186,9 +187,12 @@ def export_to_books(req: ExportBooksRequest, settings: WebSettings = Depends(_ge
                 continue
             source = project_dir / rel
             pdf_rel = deliverables["pdf"]
-            if req.format != "pdf" and pdf_rel and (project_dir / pdf_rel).stat().st_mtime > source.stat().st_mtime:
-                result.stale.append(resolve_title(project_dir, cfg)[0])
             title = resolve_title(project_dir, cfg)[0]
+            older_than_pdf = (
+                req.format != "pdf" and pdf_rel and (project_dir / pdf_rel).stat().st_mtime > source.stat().st_mtime
+            )
+            if older_than_pdf or library.pdf_outdated(project_dir, source, volume_dir=volume_dir):
+                result.stale.append(title)
         except ConfigError as exc:
             result.skipped[book_id] = str(exc)
             continue

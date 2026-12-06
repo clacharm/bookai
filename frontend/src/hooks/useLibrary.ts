@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { bulkKeywords, exportToBooks, fetchLibrary, putKeywords, type BookCard } from '../lib/api'
+import { bulkKeywords, exportToBooks, fetchHealth, fetchLibrary, putKeywords, type BookCard } from '../lib/api'
 
 export function useLibrary() {
   return useQuery<BookCard[]>({ queryKey: ['library'], queryFn: fetchLibrary })
@@ -27,4 +27,10 @@ export function useExportToBooks() {
     mutationFn: ({ slugs, format }: { slugs: string[]; format: 'pdf' | 'liseuse' | 'epub' }) =>
       exportToBooks(slugs, format),
   })
+}
+
+/** Vrai si le backend tourne sous macOS : l'envoi vers Livres y est possible. */
+export function useBooksExportAvailable(): boolean {
+  const { data } = useQuery({ queryKey: ['health'], queryFn: fetchHealth, staleTime: Infinity })
+  return data?.books_export ?? false
 }

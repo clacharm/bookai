@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -125,6 +126,41 @@ def find_deliverables(project_dir: Path, cfg: BookaiConfig, *, is_volume: bool =
     if epub is None and epub_dir.is_dir():
         epub = _first_existing(project_dir, *sorted(epub_dir.glob("*.epub")))
     return Deliverables(pdf=pdf, liseuse=liseuse, epub=epub)
+
+
+_SOURCE_SUFFIXES = frozenset({".tex", ".bib", ".sty", ".cls"})
+_NOT_SOURCES = frozenset({"build", "epub", "node_modules", "__pycache__"})
+_MTIME_SLACK = 2.0  # secondes : copie, synchronisation Dropbox, système de fichiers
+
+
+def _newest_source(directory: Path, *, recursive: bool) -> float:
+    """mtime de la source LaTeX la plus récente, hors dossiers cachés ou de construction.
+
+    ``book.toml`` n'en fait pas partie : la Bibliothèque y écrit les mots-clés sans rien changer au PDF.
+    """
+    newest = 0.0
+    for root, dirs, files in os.walk(directory):
+        dirs[:] = [d for d in dirs if recursive and not d.startswith(".") and d not in _NOT_SOURCES]
+        for name in files:
+            if os.path.splitext(name)[1] in _SOURCE_SUFFIXES:
+                try:
+                    newest = max(newest, os.stat(os.path.join(root, name)).st_mtime)
+                except OSError:
+                    continue
+    return newest
+
+
+def pdf_outdated(project_dir: Path, pdf: Path, *, volume_dir: Path | None = None) -> bool:
+    """Vrai si une source (.tex, .bib, .sty, .cls) est plus récente que le PDF.
+
+    Pour un tome : ses propres sources, plus les fichiers partagés posés à la racine du projet ;
+    les autres tomes n'entrent pas en compte.
+    """
+    if volume_dir is None:
+        newest = _newest_source(project_dir, recursive=True)
+    else:
+        newest = max(_newest_source(volume_dir, recursive=True), _newest_source(project_dir, recursive=False))
+    return newest > pdf.stat().st_mtime + _MTIME_SLACK
 
 
 def spine_color(project_dir: Path, cfg: BookaiConfig, volume_dir: Path | None = None) -> str:

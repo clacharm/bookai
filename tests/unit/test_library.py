@@ -252,3 +252,67 @@ def test_explicit_collection_and_volume_on_separate_projects(tmp_path: Path) -> 
         ("a", "Tome 1"),
         ("b", "Tome 2"),
     ]
+
+
+@pytest.mark.unit
+def test_pdf_outdated_when_a_source_is_newer(books: Path) -> None:
+    import os
+
+    p = books / "caduce"
+    pdf = p / "Caducé.pdf"
+    os.utime(pdf, (2_000_000, 2_000_000))
+    for src in (p / "livre.tex", p / "livre-couleur.sty", p / "book.toml"):
+        os.utime(src, (1_000_000, 1_000_000))
+    assert not library.pdf_outdated(p, pdf)
+    (p / "book.toml").write_text(TOML + '[library]\nkeywords = ["IA"]\n', encoding="utf-8")  # mots-clés
+    assert not library.pdf_outdated(p, pdf)
+    (p / "chapitres").mkdir()
+    (p / "chapitres" / "ch1.tex").write_text("y", encoding="utf-8")  # mtime : maintenant
+    assert library.pdf_outdated(p, pdf)
+
+
+@pytest.mark.unit
+def test_pdf_outdated_ignores_build_and_other_volumes(multi: Path) -> None:
+    import os
+
+    proj = multi / "coll"
+    pdf = proj / "tome-1-a" / "Premier.pdf"
+    for f in proj.rglob("*"):
+        if f.is_file():
+            os.utime(f, (1_000_000, 1_000_000))
+    os.utime(pdf, (2_000_000, 2_000_000))
+    (proj / "tome-1-a" / "build").mkdir()
+    (proj / "tome-1-a" / "build" / "livre.tex").write_text("aux", encoding="utf-8")
+    (proj / "tome-2-b" / "ch.tex").write_text("autre tome", encoding="utf-8")
+    assert not library.pdf_outdated(proj, pdf, volume_dir=proj / "tome-1-a")
+    (proj / "preambule.sty").write_text("commun", encoding="utf-8")  # partagé à la racine
+    assert library.pdf_outdated(proj, pdf, volume_dir=proj / "tome-1-a")
+
+
+@pytest.mark.unit
+def test_export_flags_pdf_older_than_sources(books: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    from bookai.web.routes import library as routes
+
+    monkeypatch.setattr(routes, "_open_in_books", lambda paths: None)
+    monkeypatch.setattr(routes.sys, "platform", "darwin")
+    book = books / "caduce"
+    for f in book.rglob("*.pdf"):
+        os.utime(f, (1_000_000, 1_000_000))
+    r = _client(books).post("/api/library/export-books", json={"slugs": ["caduce"], "format": "pdf"}).json()
+    assert r["exported"] == ["Caducé"]
+    assert r["stale"] == ["Caducé"]
+
+
+@pytest.mark.unit
+def test_export_single_volume_by_id(multi: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bookai.web.routes import library as routes
+
+    opened: list[list[Path]] = []
+    monkeypatch.setattr(routes, "_open_in_books", lambda paths: opened.append(paths))
+    monkeypatch.setattr(routes.sys, "platform", "darwin")
+    body = {"slugs": ["coll#tome-2-b"], "format": "pdf"}
+    r = _client(multi).post("/api/library/export-books", json=body).json()
+    assert r["exported"] == ["Second"]
+    assert [p.name for p in opened[0]] == ["Second.pdf"]

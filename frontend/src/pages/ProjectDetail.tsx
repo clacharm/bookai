@@ -9,6 +9,7 @@ import { GitBadge } from '../components/GitBadge'
 import { GitLink } from '../components/GitLink'
 import { CompileButton } from '../components/CompileButton'
 import { SnapshotButton } from '../components/SnapshotButton'
+import { SendToBooksButton } from '../components/SendToBooksButton'
 import { TexFilesList } from '../components/TexFilesList'
 import type { VolumeInfo } from '../lib/api'
 import { Button, Card, LoadingBlock, PageHeader } from '../components/ui'
@@ -50,9 +51,19 @@ export default function ProjectDetail() {
           </>
         }
         actions={
-          <Button size="xs" onClick={() => refetch()} title="Relire book.toml, l'état Git et les fichiers">
-            ↻ Rafraîchir
-          </Button>
+          <>
+            {!isCollection && book && (
+              <SendToBooksButton
+                id={book.id}
+                title={book.title}
+                disabled={!book.formats.pdf}
+                className="px-2 py-1 text-xs"
+              />
+            )}
+            <Button size="xs" onClick={() => refetch()} title="Relire book.toml, l'état Git et les fichiers">
+              ↻ Rafraîchir
+            </Button>
+          </>
         }
       />
 
