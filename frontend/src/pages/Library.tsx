@@ -612,7 +612,7 @@ export default function Library() {
               )}
             {exporter.data && exporter.data.stale.length > 0 && (
               <span className="text-amber-700">
-                ⚠ plus ancien que le PDF (à recompiler) :{" "}
+                ⚠ à recompiler (PDF plus ancien que les sources ou que le PDF normal) :{" "}
                 {exporter.data.stale.join(", ")}
               </span>
             )}
