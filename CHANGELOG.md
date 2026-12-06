@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.5.2] — 2026-12-06
+
 ### Ajouté
 
 - **Bibliothèque : état des livres dans l'app Livres** (macOS). Une pastille sur chaque couverture
