@@ -28,6 +28,9 @@ GITIGNORE = """\
 *.fls
 *.run.xml
 *.synctex.gz
+*.synctex(busy)
+*.bcf-SAVE-ERROR
+*.listing
 *.idx
 *.ilg
 *.ind
@@ -43,9 +46,12 @@ exports/
 .DS_Store
 .vscode/
 .idea/
+.texpadtmp/
 
 # bookai / latex-correct
 .latex-correct/
+# dérivé de book.toml par `bookai sync-config`
+latex-correct.toml
 __chapter_preview_*
 __ereader_*
 __variant_*

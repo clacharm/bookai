@@ -107,3 +107,12 @@ def test_gitignore_excludes_compiled_outputs(tmp_path: Path) -> None:
     assert "*.pdf" in lines
     assert "*.epub" in lines
     assert "/epub/" in lines
+
+
+def test_gitignore_excludes_editor_and_tool_temporaries(tmp_path: Path) -> None:
+    """Temporaires de synctex, biber, tcolorbox, Texpad, et latex-correct.toml (dérivé de book.toml)."""
+    root = tmp_path / "Nouveau"
+    generate_livre_standard(root, {"name": "Nouveau", "git_init": False})
+    lines = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+    for pattern in ("latex-correct.toml", "*.synctex(busy)", "*.bcf-SAVE-ERROR", "*.listing", ".texpadtmp/"):
+        assert pattern in lines, pattern
