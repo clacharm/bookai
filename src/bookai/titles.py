@@ -18,6 +18,22 @@ _ACCENTS = {
     "^": {"a": "â", "e": "ê", "i": "î", "o": "ô", "u": "û"},
     '"': {"e": "ë", "i": "ï", "o": "ö", "u": "ü"},
 }
+_MATH_SYMBOLS = {
+    "leftrightarrow": "↔",
+    "Leftrightarrow": "⇔",
+    "rightarrow": "→",
+    "to": "→",
+    "leftarrow": "←",
+    "Rightarrow": "⇒",
+    "times": "×",
+    "leq": "≤",
+    "geq": "≥",
+    "neq": "≠",
+    "approx": "≈",
+    "infty": "∞",
+    "pm": "±",
+}
+_MATH_SYMBOL = re.compile(r"\\(" + "|".join(sorted(_MATH_SYMBOLS, key=len, reverse=True)) + r")(?![A-Za-z])\s*")
 _WIDE_ENV = re.compile(r"\\(?:Huge|huge|LARGE|Large|large|small|normalsize|bfseries|itshape|scshape|selectfont)\b\s*")
 
 
@@ -68,6 +84,8 @@ def clean_latex(raw: str) -> str:
     s = re.sub(r"\\([`'^\"])\{?([A-Za-z])\}?", lambda m: _ACCENTS.get(m.group(1), {}).get(m.group(2), m.group(2)), s)
     s = s.replace("\\&", "&").replace("---", "—").replace("--", "–").replace("\\ ", " ")
     s = re.sub(r"\\(?:textbf|textit|emph|textsc|texttt|mbox|hbox)\s*\{([^{}]*)\}", r"\1", s)
+    s = _MATH_SYMBOL.sub(lambda m: _MATH_SYMBOLS[m.group(1)], s)
+    s = s.replace("\\$", "\0").replace("$", "").replace("\0", "$")
     s = re.sub(r"\\[A-Za-z]+\*?", "", s)
     s = s.replace("{", "").replace("}", "")
     return re.sub(r"\s+", " ", s).strip()

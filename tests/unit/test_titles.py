@@ -79,3 +79,10 @@ def test_detect_kind(tmp_path: Path, tex: str, kind: str) -> None:
 def test_kind_override(tmp_path: Path) -> None:
     p = _project(tmp_path, "\\documentclass{book}\n", '[library]\nkind = "article"\n')
     assert detect_kind(p, load_book_toml(p / "book.toml")) == "article"
+
+
+def test_clean_latex_math_symbols() -> None:
+    assert clean_latex("Guide HPS $\\leftrightarrow$ FPGA sur Cyclone V SoC") == "Guide HPS ↔ FPGA sur Cyclone V SoC"
+    assert clean_latex("Du capteur $\\to$ au cloud") == "Du capteur → au cloud"
+    assert clean_latex("Matrices $3\\times3$") == "Matrices 3×3"
+    assert clean_latex("Prix : 5\\$") == "Prix : 5$"
