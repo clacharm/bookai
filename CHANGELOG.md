@@ -4,6 +4,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.5.1] — 2026-12-06
+
+### Ajouté
+
+- **Bibliothèque : bouton 📚 « Envoyer dans Livres »** sur chaque carte de livre ou de tome, et
+  dans l'en-tête de la page du projet : le PDF part dans l'app Livres de macOS (puis sur l'iPad
+  par iCloud) en un clic, sans passer par la sélection. Visible seulement quand le backend
+  tourne sous macOS (`/api/health` → `books_export`). Un message signale l'envoi, l'absence de
+  PDF compilé, ou un PDF plus ancien que ses sources (.tex, .bib, .sty, .cls) à recompiler.
+
+### Modifié
+
+- Modèle `.gitignore` des livres : `latex-correct.toml`, `*.synctex(busy)`,
+  `*.bcf-SAVE-ERROR`, `*.listing` et `.texpadtmp/` ajoutés.
+
 ## [1.5.0] — 2026-12-06
 
 ### Ajouté
