@@ -282,6 +282,43 @@ def test_prepare_build_tree_copies_sources_resolving_symlinks(tmp_path: Path) ->
 
 
 @pytest.mark.unit
+def test_prepare_build_tree_links_tome_siblings(tmp_path: Path) -> None:
+    """Un tome qui charge ``../latex_styles/x.sty`` doit le trouver depuis sa copie de travail."""
+    project = tmp_path / "collection"
+    (project / "latex_styles").mkdir(parents=True)
+    (project / "latex_styles" / "x.sty").write_text("style")
+    (project / "tome-01").mkdir()
+    (project / "tome-01" / "t1.tex").write_text("t1")
+    (project / "tome-02").mkdir()
+    (project / "tome-02" / "t2.tex").write_text("t2")
+    (project / ".git").mkdir()
+    epub_dir = project / "build" / "epub"
+
+    main_copy = epub.prepare_build_tree(project / "tome-01" / "t1.tex", epub_dir / "tome-01", link_siblings=True)
+
+    assert (main_copy.parent / ".." / "latex_styles" / "x.sty").read_text() == "style"
+    assert (epub_dir / "tome-02").is_symlink()  # ../tome-02/… aussi accessible
+    assert not (epub_dir / ".git").exists()
+    assert not (epub_dir / "build").exists()
+
+    # Le tome suivant remplace le lien qui porte son nom par sa propre copie.
+    second = epub.prepare_build_tree(project / "tome-02" / "t2.tex", epub_dir / "tome-02", link_siblings=True)
+    assert not second.parent.is_symlink()
+    assert second.read_text() == "t2"
+    assert (project / "tome-02" / "t2.tex").read_text() == "t2"  # l'original est intact
+
+
+@pytest.mark.unit
+def test_prepare_build_tree_without_links_for_a_whole_book(tmp_path: Path) -> None:
+    project = tmp_path / "livre"
+    project.mkdir()
+    (project / "livre.tex").write_text("main")
+    (tmp_path / "autre_livre").mkdir()
+    epub.prepare_build_tree(project / "livre.tex", project / "build" / "epub" / "livre")
+    assert not (project / "build" / "epub" / "autre_livre").exists()
+
+
+@pytest.mark.unit
 def test_tex4ebook_command_and_env() -> None:
     cmd = epub.tex4ebook_command("livre.tex")
     assert cmd[:3] == ["tex4ebook", "-f", "epub3"]

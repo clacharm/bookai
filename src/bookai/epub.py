@@ -153,9 +153,16 @@ def epub_output_path(project_dir: Path, main: Path, tome: str | None = None, tit
     return project_dir / "epub" / f"{title or tome or main.stem}.epub"
 
 
-def prepare_build_tree(main: Path, build_dir: Path) -> Path:
-    """Copie le dossier du main dans ``build_dir`` (vidé) ; retourne le main copié."""
-    if build_dir.exists():
+def prepare_build_tree(main: Path, build_dir: Path, *, link_siblings: bool = False) -> Path:
+    """Copie le dossier du main dans ``build_dir`` (vidé) ; retourne le main copié.
+
+    ``link_siblings`` (tome d'une collection) : les dossiers voisins du tome (``latex_styles``,
+    autres tomes…) sont liés à côté de ``build_dir``, pour que ``../latex_styles/x.sty`` se
+    résolve depuis la copie de travail comme depuis le tome.
+    """
+    if build_dir.is_symlink():
+        build_dir.unlink()  # lien posé par un tome précédent : ce tome prend sa place
+    elif build_dir.exists():
         shutil.rmtree(build_dir)
     patterns = shutil.ignore_patterns(*_IGNORED)
 
@@ -167,7 +174,23 @@ def prepare_build_tree(main: Path, build_dir: Path) -> Path:
         return set(patterns(directory, names)) | dangling
 
     shutil.copytree(main.parent, build_dir, symlinks=False, ignore=ignore)
+    if link_siblings:
+        _link_siblings(main.parent, build_dir)
     return build_dir / main.name
+
+
+def _link_siblings(source_dir: Path, build_dir: Path) -> None:
+    for sibling in source_dir.parent.iterdir():
+        name = sibling.name
+        if sibling == source_dir or name.startswith(".") or name in {"build", "epub"} or not sibling.is_dir():
+            continue
+        link = build_dir.parent / name
+        if link.exists() or link.is_symlink():
+            continue  # copie de travail d'un autre tome, ou lien déjà posé
+        try:
+            link.symlink_to(sibling.resolve(), target_is_directory=True)
+        except OSError:
+            continue
 
 
 def tex4ebook_command(main_name: str, out_dir: str = "out") -> list[str]:
@@ -244,7 +267,7 @@ def export_epub(
     """
     name = tome or main.stem
     build_dir = project_dir / "build" / "epub" / name
-    main_copy = prepare_build_tree(main, build_dir)
+    main_copy = prepare_build_tree(main, build_dir, link_siblings=tome is not None and main.parent != project_dir)
     (build_dir / CFG_NAME).write_text(TEX4EBOOK_CFG, encoding="utf-8")
 
     start = time.monotonic()

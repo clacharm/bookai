@@ -12,6 +12,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
   répètent). Les fascicules qui assemblent des PDF déjà compilés (`\includepdf`) n'ont pas
   d'EPUB : ils sont comptés à part au lieu d'échouer.
 
+### Corrigé
+
+- EPUB d'un tome : les dossiers voisins du tome (`latex_styles`, autres tomes) sont visibles
+  depuis la copie de travail de tex4ebook ; `../latex_styles/style.sty` n'y était pas trouvé.
+
 ### Modifié
 
 - Bibliothèque : le message « à recompiler » de l'envoi vers Livres couvre aussi un PDF plus
