@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { bulkKeywords, exportToBooks, fetchHealth, fetchLibrary, putKeywords, type BookCard } from '../lib/api'
+import {
+  bulkKeywords,
+  exportToBooks,
+  fetchBooksStatus,
+  fetchHealth,
+  fetchLibrary,
+  putKeywords,
+  type BookCard,
+} from '../lib/api'
 
 export function useLibrary() {
   return useQuery<BookCard[]>({ queryKey: ['library'], queryFn: fetchLibrary })
@@ -23,10 +31,19 @@ export function useBulkKeywords() {
 }
 
 export function useExportToBooks() {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ slugs, format }: { slugs: string[]; format: 'pdf' | 'liseuse' | 'epub' }) =>
       exportToBooks(slugs, format),
+    // Livres importe le fichier en quelques secondes : relire son état un peu après.
+    onSuccess: () => setTimeout(() => qc.invalidateQueries({ queryKey: ['books-status'] }), 4000),
   })
+}
+
+/** État des livres dans l'app Livres ; seulement si le backend tourne sous macOS. */
+export function useBooksStatus() {
+  const available = useBooksExportAvailable()
+  return useQuery({ queryKey: ['books-status'], queryFn: fetchBooksStatus, enabled: available, staleTime: 30_000 })
 }
 
 /** Vrai si le backend tourne sous macOS : l'envoi vers Livres y est possible. */

@@ -1240,6 +1240,21 @@ export interface ExportBooksResult {
   exported: string[];
   skipped: Record<string, string>;
   stale: string[];
+  /** Titre -> copies déjà présentes dans Livres avant l'envoi (à supprimer à la main). */
+  previous?: Record<string, string[]>;
+}
+
+export type BooksState = "absent" | "a_jour" | "perime";
+
+export interface BooksStatus {
+  available: boolean;
+  books: Record<string, { state: BooksState; copies: string[]; sent: number | null }>;
+}
+
+/** État de chaque livre dans l'app Livres (macOS) : absent, à jour, ou PDF recompilé depuis l'envoi. */
+export async function fetchBooksStatus(): Promise<BooksStatus> {
+  const { data } = await api.get<BooksStatus>("/library/books-status");
+  return data;
 }
 
 /** Envoie les PDF/EPUB des livres dans l'app Livres de macOS (synchronisée avec l'iPad par iCloud). */

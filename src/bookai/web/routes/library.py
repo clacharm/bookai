@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from bookai import library
+from bookai import apple_books, library
 from bookai.compile_runner import title_to_filename
 from bookai.config import load_book_toml
 from bookai.errors import ConfigError
@@ -145,6 +145,7 @@ class ExportBooksResponse(BaseModel):
     exported: list[str]  # titres envoyés à Livres
     skipped: dict[str, str] = {}  # slug -> raison
     stale: list[str] = []  # titres dont le fichier envoyé est plus ancien que le PDF normal ou les sources
+    previous: dict[str, list[str]] = {}  # titre -> copies déjà dans Livres (à supprimer à la main)
 
 
 def _open_in_books(paths: list[Path]) -> None:
@@ -164,6 +165,7 @@ def export_to_books(req: ExportBooksRequest, settings: WebSettings = Depends(_ge
     staging.mkdir(parents=True)
     result = ExportBooksResponse(exported=[])
     files: list[Path] = []
+    in_books = apple_books.index(apple_books.read_library())
     for book_id in dict.fromkeys(req.slugs):
         slug, volume = split_id(book_id)
         project_dir = resolve_project_dir(settings.books_root, slug)
@@ -200,11 +202,50 @@ def export_to_books(req: ExportBooksRequest, settings: WebSettings = Depends(_ge
         shutil.copyfile(source, target)
         files.append(target)
         result.exported.append(title)
+        previous = [
+            c.path.name
+            for c in apple_books.copies_of(in_books, title, target.stem)
+            if c.path.suffix.lower() == source.suffix.lower()
+        ]
+        if previous:
+            result.previous[title] = previous
     if files:
         try:
             _open_in_books(files)
         except (OSError, subprocess.SubprocessError) as exc:
             raise HTTPException(status_code=502, detail=f"Ouverture de Livres impossible : {exc}") from exc
+    return result
+
+
+class BooksStateModel(BaseModel):
+    state: str  # absent | a_jour | perime
+    copies: list[str] = []  # fichiers dans Livres, du plus ancien au plus récent
+    sent: float | None = None  # dernier envoi (epoch)
+
+
+class BooksStatusResponse(BaseModel):
+    available: bool  # app Livres présente (backend sous macOS)
+    books: dict[str, BooksStateModel] = {}  # id de la carte -> état dans Livres
+
+
+@router.get("/books-status", response_model=BooksStatusResponse)
+def books_status(settings: WebSettings = Depends(_get_settings)) -> BooksStatusResponse:
+    """État de chaque livre dans l'app Livres : absent, à jour, ou PDF recompilé depuis l'envoi."""
+    if sys.platform != "darwin":
+        return BooksStatusResponse(available=False)
+    found = apple_books.index(apple_books.read_library())
+    result = BooksStatusResponse(available=True)
+    for card in list_books(settings):
+        project_dir = resolve_project_dir(settings.books_root, card.slug)
+        pdf_rel = card.formats.get("pdf")
+        pdf = project_dir / pdf_rel if project_dir is not None and pdf_rel else None
+        copies = [
+            c
+            for c in apple_books.copies_of(found, card.title, title_to_filename(card.title))
+            if c.path.suffix.lower() == ".pdf"
+        ]
+        st = apple_books.state(pdf, copies)
+        result.books[card.id] = BooksStateModel(state=st.state, copies=st.copies, sent=st.sent)
     return result
 
 

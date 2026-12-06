@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from bookai import library
 from bookai.config import load_book_toml
+from bookai.web.routes import library as library_routes
 from bookai.web.server import create_app
 from bookai.web.settings import WebSettings
 
@@ -28,6 +29,12 @@ def books(tmp_path: Path) -> Path:
     (p / "epub" / "Caducé.epub").write_bytes(b"PK")
     (p / "livre-couleur.sty").write_text("\\definecolor{colPrincipal}{HTML}{1f4e79}", encoding="utf-8")
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _no_real_books_library(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Jamais la vraie bibliothèque de l'app Livres pendant les tests."""
+    monkeypatch.setattr(library_routes.apple_books, "read_library", lambda: [])
 
 
 def _client(root: Path) -> TestClient:
@@ -316,3 +323,57 @@ def test_export_single_volume_by_id(multi: Path, monkeypatch: pytest.MonkeyPatch
     r = _client(multi).post("/api/library/export-books", json=body).json()
     assert r["exported"] == ["Second"]
     assert [p.name for p in opened[0]] == ["Second.pdf"]
+
+
+def _books_library(monkeypatch: pytest.MonkeyPatch, copies: list[tuple[str, str, float]]) -> None:
+    from bookai import apple_books
+    from bookai.web.routes import library as routes
+
+    monkeypatch.setattr(routes.sys, "platform", "darwin")
+    monkeypatch.setattr(
+        routes.apple_books,
+        "read_library",
+        lambda: [apple_books.BooksCopy(title=t, path=Path("/livres") / n, added=a, size=1) for t, n, a in copies],
+    )
+
+
+@pytest.mark.unit
+def test_books_status_reports_state_of_each_book(books: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    for f in (books / "caduce").glob("*.pdf"):
+        os.utime(f, (5_000, 5_000))
+    _books_library(monkeypatch, [("Caducé", "Caducé.pdf", 2_000.0), ("Caducé", "Caducé 1.pdf", 9_000.0)])
+    r = _client(books).get("/api/library/books-status").json()
+    assert r["available"] is True
+    assert r["books"]["caduce"] == {"state": "a_jour", "copies": ["Caducé.pdf", "Caducé 1.pdf"], "sent": 9_000.0}
+
+
+@pytest.mark.unit
+def test_books_status_outdated_and_absent(books: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    for f in (books / "caduce").glob("*.pdf"):
+        os.utime(f, (50_000, 50_000))
+    _books_library(monkeypatch, [("Caducé", "Caducé.pdf", 2_000.0)])
+    assert _client(books).get("/api/library/books-status").json()["books"]["caduce"]["state"] == "perime"
+    _books_library(monkeypatch, [])
+    assert _client(books).get("/api/library/books-status").json()["books"]["caduce"]["state"] == "absent"
+
+
+@pytest.mark.unit
+def test_books_status_unavailable_off_macos(books: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bookai.web.routes import library as routes
+
+    monkeypatch.setattr(routes.sys, "platform", "linux")
+    assert _client(books).get("/api/library/books-status").json() == {"available": False, "books": {}}
+
+
+@pytest.mark.unit
+def test_export_lists_previous_copies_to_delete(books: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bookai.web.routes import library as routes
+
+    monkeypatch.setattr(routes, "_open_in_books", lambda paths: None)
+    _books_library(monkeypatch, [("Caducé", "Caducé.pdf", 2_000.0)])
+    r = _client(books).post("/api/library/export-books", json={"slugs": ["caduce"], "format": "pdf"}).json()
+    assert r["previous"] == {"Caducé": ["Caducé.pdf"]}

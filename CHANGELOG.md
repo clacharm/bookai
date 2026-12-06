@@ -4,6 +4,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- **Bibliothèque : état des livres dans l'app Livres** (macOS). Une pastille sur chaque couverture
+  indique si le livre y est déjà : 📚 ✓ à jour, 📚 ⟳ périmé (PDF recompilé depuis l'envoi),
+  ×2 quand Livres en garde plusieurs copies. En mode « ☑ Sélectionner », « Périmés dans Livres »
+  coche d'un clic tous les livres à renvoyer. Livres ne remplace jamais un livre (un renvoi crée
+  « Titre 1.pdf ») : après l'envoi, bookai indique l'ancienne copie à supprimer dans Livres.
+  Lecture seule, sur une copie, de la base de Livres (module `bookai.apple_books`, route
+  `/api/library/books-status`).
+
 ### Corrigé
 
 - Mise à jour depuis l'application : l'application ne se fermait pas avant le remplacement (sous

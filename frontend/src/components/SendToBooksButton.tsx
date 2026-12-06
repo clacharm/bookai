@@ -28,11 +28,14 @@ export function SendToBooksButton({
           if (r.exported.length === 0) {
             const reason = Object.values(r.skipped)[0] ?? 'pas de PDF compilé'
             toast.error(`« ${title} » non envoyé : ${reason}`)
-          } else if (r.stale.length > 0) {
-            toast.warning(`« ${title} » envoyé dans Livres, mais le PDF est plus ancien que les sources (à recompiler)`)
-          } else {
-            toast.success(`« ${title} » envoyé dans Livres`)
+            return
           }
+          const notes: string[] = []
+          const previous = Object.values(r.previous ?? {}).flat()
+          if (previous.length > 0) notes.push(`supprimez l'ancienne copie dans Livres (${previous.join(', ')})`)
+          if (r.stale.length > 0) notes.push('le PDF est plus ancien que les sources (à recompiler)')
+          if (notes.length > 0) toast.warning(`« ${title} » envoyé dans Livres ; ${notes.join(' ; ')}`)
+          else toast.success(`« ${title} » envoyé dans Livres`)
         },
         onError: (err) => {
           const detail = axios.isAxiosError(err) ? (err.response?.data?.detail ?? err.message) : String(err)

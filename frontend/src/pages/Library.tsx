@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { BookCover, BookSpine } from "../components/BookCover";
 import {
+  useBooksStatus,
   useBulkKeywords,
   useExportToBooks,
   useLibrary,
@@ -14,6 +15,7 @@ import {
   KINDS,
   readUrl,
   type BookCard,
+  type BooksStatus,
   type BookFormat,
   type BookKind,
 } from "../lib/api";
@@ -102,16 +104,48 @@ function KeywordEditor({
   );
 }
 
+type BooksEntry = BooksStatus["books"][string];
+
+/** Pastille « dans Livres » : à jour, périmé (PDF recompilé depuis l'envoi), doublons. */
+function BooksBadge({ entry }: { entry: BooksEntry }) {
+  if (entry.state === "absent") return null;
+  const sent = entry.sent
+    ? new Date(entry.sent * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })
+    : "?";
+  const dup = entry.copies.length > 1;
+  const title = [
+    entry.state === "perime"
+      ? `Dans Livres, mais le PDF a été recompilé depuis l'envoi du ${sent} : à renvoyer`
+      : `Dans Livres, à jour (envoyé le ${sent})`,
+    dup ? `${entry.copies.length} copies dans Livres : ${entry.copies.join(", ")} ; supprimez les anciennes dans Livres` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const color =
+    entry.state === "perime" ? "bg-amber-500" : dup ? "bg-orange-600" : "bg-emerald-600";
+  return (
+    <span
+      title={title}
+      className={`absolute right-1.5 top-1.5 z-10 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white shadow ${color}`}
+    >
+      📚{entry.state === "perime" ? " ⟳" : " ✓"}
+      {dup && ` ×${entry.copies.length}`}
+    </span>
+  );
+}
+
 function BookTile({
   book,
   selecting,
   selected,
   onToggle,
+  inBooks,
 }: {
   book: BookCard;
   selecting: boolean;
   selected: boolean;
   onToggle: () => void;
+  inBooks?: BooksEntry;
 }) {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
@@ -130,6 +164,7 @@ function BookTile({
           className="absolute left-2 top-2 z-10 h-5 w-5"
         />
       )}
+      {inBooks && <BooksBadge entry={inBooks} />}
       <button
         type="button"
         onClick={() =>
@@ -246,6 +281,8 @@ export default function Library() {
   const [kwText, setKwText] = useState("");
   const bulk = useBulkKeywords();
   const exporter = useExportToBooks();
+  const booksStatus = useBooksStatus();
+  const inBooks = booksStatus.data?.books ?? {};
   const [exportFormat, setExportFormat] = useState<"pdf" | "liseuse" | "epub">(
     "pdf",
   );
@@ -451,6 +488,25 @@ export default function Library() {
             >
               Aucun
             </button>
+            {booksStatus.data?.available && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSelected(
+                    new Set(
+                      shown
+                        .filter((b) => inBooks[b.id]?.state === "perime")
+                        .map((b) => b.id),
+                    ),
+                  )
+                }
+                title="Livres déjà dans l'app Livres, dont le PDF a été recompilé depuis l'envoi"
+                className="text-amber-700 hover:underline"
+              >
+                Périmés dans Livres (
+                {shown.filter((b) => inBooks[b.id]?.state === "perime").length})
+              </button>
+            )}
             <input
               list="library-keywords"
               value={kwText}
@@ -540,6 +596,20 @@ export default function Library() {
                   `, ${Object.keys(exporter.data.skipped).length} ignoré(s) (non compilés)`}
               </span>
             )}
+            {exporter.data &&
+              Object.keys(exporter.data.previous ?? {}).length > 0 && (
+                <span
+                  className="text-orange-700"
+                  title={Object.entries(exporter.data.previous ?? {})
+                    .map(([t, files]) => `${t} : ${files.join(", ")}`)
+                    .join("\n")}
+                >
+                  ⚠ ancienne copie à supprimer dans Livres :{" "}
+                  {Object.values(exporter.data.previous ?? {})
+                    .flat()
+                    .join(", ")}
+                </span>
+              )}
             {exporter.data && exporter.data.stale.length > 0 && (
               <span className="text-amber-700">
                 ⚠ plus ancien que le PDF (à recompiler) :{" "}
@@ -597,6 +667,7 @@ export default function Library() {
                                   selecting={selecting}
                                   selected={selected.has(b.id)}
                                   onToggle={() => toggle(b.id)}
+                                  inBooks={inBooks[b.id]}
                                 />
                               ))}
                             </div>
@@ -608,6 +679,7 @@ export default function Library() {
                             selecting={selecting}
                             selected={selected.has(run[0].id)}
                             onToggle={() => toggle(run[0].id)}
+                            inBooks={inBooks[run[0].id]}
                           />
                         ),
                       )}
