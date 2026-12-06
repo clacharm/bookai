@@ -4,6 +4,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- `bookai compile-all --epub` : exporte aussi l'EPUB de chaque livre et tome (tex4ebook,
+  EPUBCheck), après ses PDF. `--sortie DOSSIER` copie tous les PDF et EPUB produits dans un
+  seul dossier, nommés d'après le titre de chaque livre (« Titre (2) » si deux titres se
+  répètent).
+
+### Modifié
+
+- Bibliothèque : le message « à recompiler » de l'envoi vers Livres couvre aussi un PDF plus
+  ancien que ses sources.
+
 ## [1.5.2] — 2026-12-06
 
 ### Ajouté

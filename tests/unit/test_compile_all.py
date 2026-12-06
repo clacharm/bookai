@@ -192,3 +192,70 @@ def test_ambiguous_tome_is_reported_without_guessing(tmp_path: Path) -> None:
     assert result.exit_code == 2, result.output
     assert "1 compilation(s)" in result.output
     assert "tome-1/livre.tex introuvable" in result.output
+
+
+def _epub_result(project_dir: Path, main: Path, *, tome: str | None = None, title: str | None = None, **_: object):
+    from bookai.epub import EpubResult
+
+    path = project_dir / "epub" / f"{title or main.stem}.epub"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"PK epub")
+    return EpubResult(True, 0.1, 0, "", path, {}, None)
+
+
+def test_output_dir_collects_titled_pdfs(books: Path, tmp_path: Path) -> None:
+    out = tmp_path / "sortie"
+    ok = CompileResult(True, 0.1, 0, "")
+    with (
+        patch("bookai.commands.compile_all_cmd.latexmk_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.run_prebuild", return_value=None),
+        patch("bookai.compile_runner.run_latexmk", return_value=ok),
+    ):
+        result = _run(books, "--variant", "both", "--sortie", str(out))
+    assert result.exit_code == 0, result.output
+    assert sorted(p.name for p in out.iterdir()) == [
+        "Premier (liseuse).pdf",
+        "Premier.pdf",
+        "Second (liseuse).pdf",
+        "Second.pdf",
+        "Seul (liseuse).pdf",
+        "Seul.pdf",
+    ]
+    assert (out / "Premier.pdf").read_bytes() == b"%PDF standard"
+    assert "6 fichier(s) copié(s)" in result.output
+
+
+def test_epub_exported_for_each_book_and_copied_to_output(books: Path, tmp_path: Path) -> None:
+    out = tmp_path / "sortie"
+    ok = CompileResult(True, 0.1, 0, "")
+    with (
+        patch("bookai.commands.compile_all_cmd.latexmk_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.run_prebuild", return_value=None),
+        patch("bookai.commands.compile_all_cmd.run_latexmk_variant", return_value=ok),
+        patch("bookai.commands.compile_all_cmd.epub.tex4ebook_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.epub.export_epub", side_effect=_epub_result) as export,
+    ):
+        result = _run(books, "--epub", "--sortie", str(out))
+    assert result.exit_code == 0, result.output
+    assert export.call_count == 3
+    tomes = sorted(str(c.kwargs.get("tome")) for c in export.call_args_list)
+    assert tomes == ["None", "tome-1", "tome-2"]
+    assert {"Premier.epub", "Second.epub", "Seul.epub"} <= {p.name for p in out.iterdir()}
+    assert "3/3 EPUB" in result.output
+
+
+def test_epub_requires_tex4ebook(books: Path) -> None:
+    with (
+        patch("bookai.commands.compile_all_cmd.latexmk_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.epub.tex4ebook_available", return_value=False),
+    ):
+        result = _run(books, "--epub")
+    assert result.exit_code == 1
+    assert "tex4ebook" in result.output
+
+
+def test_dry_run_lists_epubs(books: Path) -> None:
+    with patch("bookai.commands.compile_all_cmd.latexmk_available", return_value=False):
+        result = _run(books, "--dry-run", "--epub")
+    assert result.exit_code == 0, result.output
+    assert "3 EPUB" in result.output

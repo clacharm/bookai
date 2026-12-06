@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
+import shutil
 from enum import StrEnum
 from pathlib import Path
 
 import typer
 from rich.console import Console
 
+from bookai import epub
 from bookai.compile_lock import CompileBusy, compile_slot
 from bookai.compile_runner import latexmk_available, run_latexmk_variant, run_prebuild, title_to_filename
 from bookai.documents import project_env
@@ -55,11 +57,80 @@ def _project_mains(project: BookaiProject) -> list[Path]:
     return list(dict.fromkeys(mains))
 
 
+def _copy_to_output(produced: Path, output: Path, name: str, copied: set[str]) -> str | None:
+    """Copie ``produced`` dans ``output`` sous ``name`` ; un nom déjà pris dans ce passage reçoit « (2) »."""
+    stem, suffix = Path(name).stem, Path(name).suffix
+    candidate, n = name, 2
+    while candidate in copied:
+        candidate, n = f"{stem} ({n}){suffix}", n + 1
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(produced, output / candidate)
+    except OSError as exc:
+        console.print(f"[red]✗ copie vers {output} : {exc}[/red]")
+        return None
+    copied.add(candidate)
+    return candidate
+
+
+def _tome_of(project: BookaiProject, main: Path) -> str | None:
+    """Dossier du tome pour un projet multi-volume ; None pour le livre entier."""
+    if project.config.structure.mode != "multi-volume" or main.parent == project.root:
+        return None
+    return main.parent.name
+
+
+def _export_one_epub(
+    project: BookaiProject,
+    main: Path,
+    env: dict[str, str] | None,
+    output_dir: Path | None,
+    copied: set[str],
+    failures: list[str],
+    root: Path,
+) -> int:
+    """EPUB d'un livre ou d'un tome (et sa copie dans la sortie) ; 1 si réussi, sinon 0."""
+    label = f"{main.relative_to(root)} (EPUB)"
+    title = compilation_title(project.root, project.config, main) or main.stem
+    console.print(f"Export EPUB : {label}", markup=False)
+    try:
+        result = epub.export_epub(
+            project.root,
+            main,
+            tome=_tome_of(project, main),
+            epubcheck_jar=epub.find_epubcheck_for_project(project.root),
+            timeout=project.config.latex.timeout,
+            base_env=env,
+            title=title,
+        )
+    except (LatexCompileError, OSError) as exc:
+        failures.append(label)
+        console.print(f"[red]✗ {label} : {exc}[/red]")
+        return 0
+    if result.epub_path is None or not result.epub_path.is_file():
+        failures.append(label)
+        console.print(f"[red]✗ {label} (exit={result.return_code})[/red]")
+        console.print(result.log_tail, markup=False)
+        return 0
+    console.print(f"[green]✓ {result.epub_path.name}[/green]")
+    if output_dir is not None:
+        _copy_to_output(result.epub_path, output_dir, f"{title_to_filename(title) or main.stem}.epub", copied)
+    return 1
+
+
 def compile_all_cmd(
     books_root: Path = typer.Option(Path.home() / "Mes_Livres", "--root", help="Racine des projets bookai."),
     variant: PdfVariant = typer.Option(PdfVariant.standard, "--variant", help="PDF standard, liseuse, ou les deux."),
     force: bool = typer.Option(False, "--force", help="Forcer latexmk à recompiler même les sources inchangées."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Lister les livres et tomes sans compiler ni écrire."),
+    with_epub: bool = typer.Option(
+        False, "--epub", help="Exporter aussi l'EPUB de chaque livre et tome (tex4ebook : plusieurs minutes chacun)."
+    ),
+    output: Path | None = typer.Option(
+        None,
+        "--sortie",
+        help="Copier tous les PDF et EPUB produits dans ce dossier, nommés d'après le titre de chaque livre.",
+    ),
 ) -> None:
     """Compile tous les livres et tomes ; continue après une erreur et affiche un bilan.
 
@@ -74,6 +145,13 @@ def compile_all_cmd(
     if not dry_run and not latexmk_available():
         console.print("[red]latexmk n'est pas installé.[/red]")
         raise typer.Exit(code=1)
+    if with_epub and not dry_run and not epub.tex4ebook_available():
+        console.print("[red]tex4ebook n'est pas installé (TeX Live) : --epub impossible.[/red]")
+        raise typer.Exit(code=1)
+    output_dir = output.expanduser().resolve() if output is not None else None
+    copied: set[str] = set()
+    epub_planned = 0
+    epub_ok = 0
 
     variants = ("standard", "ereader") if variant == PdfVariant.both else (variant.value,)
     succeeded = 0
@@ -108,10 +186,13 @@ def compile_all_cmd(
                 continue
             valid.append(main)
             planned += len(variants)
+            epub_planned += int(with_epub)
             if dry_run:
                 title = compilation_title(project_dir, cfg, main) or main.stem
                 for pdf_variant in variants:
                     console.print(f"{main.relative_to(root)} → {title} ({pdf_variant})", markup=False)
+                if with_epub:
+                    console.print(f"{main.relative_to(root)} → {title} (EPUB)", markup=False)
         if dry_run or not valid:
             continue
 
@@ -145,19 +226,31 @@ def compile_all_cmd(
                             continue
                         if result.success:
                             succeeded += 1
-                            console.print(f"[green]✓ {result.pdf_name or main.with_suffix('.pdf').name}[/green]")
+                            pdf_name = result.pdf_name or main.with_suffix(".pdf").name
+                            console.print(f"[green]✓ {pdf_name}[/green]")
+                            produced = main.parent / pdf_name
+                            if output_dir is not None and produced.is_file():
+                                _copy_to_output(produced, output_dir, pdf_name, copied)
                         else:
                             failures.append(target_label)
                             console.print(f"[red]✗ {target_label} (exit={result.return_code})[/red]")
                             console.print(result.log_tail, markup=False)
+                    if with_epub:
+                        epub_ok += _export_one_epub(project, main, env, output_dir, copied, failures, root)
         except (CompileBusy, LatexCompileError, OSError) as exc:
             failures.append(label)
             console.print(f"[red]✗ {label} : {exc}[/red]")
 
     if dry_run:
         console.print(f"Simulation : {planned} compilation(s) prévue(s), {skipped} recueil(s) de documents exclus.")
+        if with_epub:
+            console.print(f"Simulation : {epub_planned} EPUB prévu(s).")
     else:
         console.print(f"Bilan : {succeeded}/{planned} PDF compilés, {skipped} recueil(s) de documents exclus.")
+        if with_epub:
+            console.print(f"EPUB : {epub_ok}/{epub_planned} EPUB exportés.")
+        if output_dir is not None:
+            console.print(f"Sortie : {len(copied)} fichier(s) copié(s) dans {output_dir}")
     if failures:
         console.print(f"[red]{len(failures)} échec(s) :[/red]")
         for failure in failures:

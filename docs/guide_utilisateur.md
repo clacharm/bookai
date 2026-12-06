@@ -444,7 +444,13 @@ bookai compile-all --dry-run                  # vérifier la liste, sans écrire
 bookai compile-all                            # PDF standard de chaque livre et tome
 bookai compile-all --variant both --force     # standard + liseuse, même si les sources sont inchangées
 bookai compile-all --root ~/Mes_Livres        # choisir une autre racine si nécessaire
+bookai compile-all --epub                     # PDF + EPUB de chaque livre et tome (long : tex4ebook)
+bookai compile-all --epub --sortie ~/Livres-export   # et tout copier dans un seul dossier
 ```
+
+`--sortie DOSSIER` copie chaque PDF (et EPUB avec `--epub`) produit dans un même
+dossier, nommé d'après le titre du livre ; les fichiers restent aussi dans leur
+projet. Deux livres de même titre donnent « Titre.pdf » et « Titre (2).pdf ».
 
 La commande inclut les projets des sous-dossiers et tous les tomes des
 collections. Elle exclut les archives (`_ressources`, dossiers cachés…) et
@@ -654,7 +660,7 @@ dérivé du `book.toml` avec `bookai sync-config`.
 bookai init [NOM] [--no-git] [--no-remote] [--force]   créer un projet (dépôt distant + inventaire poussés)
 bookai status                                état du projet courant
 bookai compile [TOME] [--clean] [--translations]  compiler (latexmk selon book.toml ; + traductions)
-bookai compile-all [--root …] [--variant standard|ereader|both] [--force] [--dry-run]
+bookai compile-all [--root …] [--variant standard|ereader|both] [--force] [--epub] [--sortie DOSSIER] [--dry-run]
 bookai export epub [TOME]                    EPUB 3 validé → epub/
 bookai correct FICHIER [--providers …] [--picky] [--allow-dirty] [--backup] [--dry-run]
 bookai reformulate FICHIER -p N [--model …]  reformuler un paragraphe

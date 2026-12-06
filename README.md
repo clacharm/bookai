@@ -146,6 +146,7 @@ bookai compile [tome-N]        # latexmk selon book.toml
 bookai compile-all             # tous les livres et tomes de ~/Mes_Livres
 bookai compile-all --dry-run   # lister sans compiler
 bookai compile-all --variant both --force  # standard + liseuse, recompilation forcée
+bookai compile-all --epub --sortie ~/Livres-export  # PDF + EPUB, tous copiés dans un dossier
 bookai export epub [tome-N]    # EPUB 3 validé EPUBCheck -> epub/
 bookai correct <fichier|tome>  # délègue à latex-correct
 bookai reformulate f.tex --paragraph N
