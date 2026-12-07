@@ -254,6 +254,9 @@ def test_epub_output_path_uses_tome_or_main_stem(tmp_path: Path) -> None:
     main = tmp_path / "livre-ia" / "livre-ia.tex"
     assert epub.epub_output_path(tmp_path, main) == tmp_path / "epub" / "livre-ia.epub"
     assert epub.epub_output_path(tmp_path, main, tome="tome-2") == tmp_path / "epub" / "tome-2.epub"
+    # Un « / » dans le titre créait un sous-dossier dans epub/.
+    titled = epub.epub_output_path(tmp_path, main, title="Fibre optique — BUT2 ESE / AII")
+    assert titled == tmp_path / "epub" / "Fibre optique — BUT2 ESE AII.epub"
 
 
 @pytest.mark.unit

@@ -19,6 +19,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : un « / » dans le titre créait un sous-dossier dans `epub/` ; le nom de fichier est
+  nettoyé comme celui des PDF.
 - EPUB : avec `xcolor[table]`, les alignements d'amsmath (`aligned`, `align*`, `cases`,
   matrices…) faisaient boucler tex4ht (« TeX capacity exceeded »).
 - EPUB : `\color` dans un dessin TikZ imbriqué (`\tikz` dans un nœud) faisait boucler

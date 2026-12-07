@@ -28,6 +28,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bookai.compile_runner import title_to_filename
 from bookai.config import BookaiConfig
 from bookai.epub_postfix import postfix_epub
 from bookai.errors import LatexCompileError
@@ -259,7 +260,8 @@ def book_metadata(project_dir: Path, main: Path, title: str | None) -> tuple[str
 
 
 def epub_output_path(project_dir: Path, main: Path, tome: str | None = None, title: str | None = None) -> Path:
-    return project_dir / "epub" / f"{title or tome or main.stem}.epub"
+    name = title_to_filename(title) if title else ""
+    return project_dir / "epub" / f"{name or tome or main.stem}.epub"
 
 
 def prepare_build_tree(main: Path, build_dir: Path, *, link_siblings: bool = False) -> Path:
