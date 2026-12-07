@@ -19,6 +19,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : un retour à la ligne (`\\`) dans un nœud TikZ hors environnement `tikzpicture`
+  (`\tikz`, `circuitikz`) faisait encore boucler tex4ht avec `xcolor[table]`.
 - EPUB : `\underline` dans une légende de figure (avec hyperref) faisait échouer la
   conversion (« Undefined control sequence » sur le `\label` suivant) : la configuration
   tex4ebook le rend robuste.

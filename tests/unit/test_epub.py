@@ -566,7 +566,7 @@ def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
         "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[table]{xcolor}\n\\usepackage{tikz}\n"
         "\\begin{document}\nTexte.\n\\begin{tikzpicture}\n"
         "\\node[draw,align=center] {\\textbf{Problème}\\\\{\\scriptsize aire}};\n"
-        "\\end{tikzpicture}\n\\end{document}\n",
+        "\\end{tikzpicture}\nEn ligne \\tikz\\node[align=center] {idéal\\\\$m$};.\n\\end{document}\n",
         encoding="utf-8",
     )
     result = epub.export_epub(project, main, timeout=300)

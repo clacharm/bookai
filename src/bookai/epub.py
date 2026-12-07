@@ -65,8 +65,10 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 \makeatother
 \ExplSyntaxOff
 % - xcolor[table] (colortbl) + « \\ » dans un nœud TikZ (align=center) : tex4ht boucle
-%   sur \everycr (TeX capacity exceeded). Un nœud TikZ n'est pas un tableau : on le vide.
+%   sur \everycr (TeX capacity exceeded). Un nœud TikZ n'est pas un tableau : on le vide,
+%   dans tout dessin TikZ (environnement tikzpicture, \tikz, circuitikz…).
 \AddToHook{env/tikzpicture/begin}{\everycr{}}
+\AtBeginDocument{\ifdefined\tikzset\tikzset{every picture/.append style={execute at begin picture={\everycr{}}}}\fi}
 % - tex4ht redéfinit \underline par un \def (non robuste) : dans une légende, hyperref le
 %   développe et le \label qui suit échoue (« Undefined control sequence », \cur:lbl).
 \AddToHook{begindocument/end}{\let\bookaiUnderline\underline\protected\def\underline{\bookaiUnderline}}
