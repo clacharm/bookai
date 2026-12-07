@@ -83,16 +83,14 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 % - tex4ht redéfinit \underline par un \def (non robuste) : dans une légende, hyperref le
 %   développe et le \label qui suit échoue (« Undefined control sequence », \cur:lbl).
 \AddToHook{begindocument/end}{\let\bookaiUnderline\underline\protected\def\underline{\bookaiUnderline}}
-% - pgfsys-dvisvgm enveloppe \set@color à chaque dessin sans vérifier qu'il l'a déjà fait :
-%   dans un \tikz imbriqué, l'« original » devient la version enveloppée, qui s'appelle
-%   elle-même (TeX capacity exceeded dès qu'un \color y figure). On n'enveloppe qu'une fois.
+% - pgfsys-dvisvgm enveloppe \set@color et \reset@color dans des groupes SVG <g fill="black">
+%   à chaque dessin. Dans un \tikz imbriqué, l'« original » devient la version enveloppée,
+%   qui s'appelle elle-même (TeX capacity exceeded dès qu'un \color y figure) ; ailleurs, un
+%   \reset@color sauté laisse un <g> ouvert et dvisvgm refuse la figure (« missing closing
+%   tag(s): </g> », image absente de l'EPUB). Sans cette enveloppe, le texte des nœuds garde
+%   ses couleurs (vérifié sur les figures des fascicules) : on la désactive.
 \makeatletter
-\def\bookai@svg@set@color{\special{dvisvgm:raw <g fill="black">}\pgfsys@svg@set@color@orig}
-\def\bookai@svg@reset@color{\special{dvisvgm:raw </g>}\pgfsys@svg@reset@color@orig}
-\AtBeginDocument{\ifdefined\pgfsys@text@to@black@hook
-  \def\pgfsys@text@to@black@hook{\ifx\set@color\bookai@svg@set@color\else
-    \let\pgfsys@svg@set@color@orig\set@color\let\pgfsys@svg@reset@color@orig\reset@color
-    \let\set@color\bookai@svg@set@color\let\reset@color\bookai@svg@reset@color\fi}\fi}
+\AtBeginDocument{\ifdefined\pgfsys@text@to@black@hook\def\pgfsys@text@to@black@hook{}\fi}
 % - Pour \nameref, tex4ht recopie la légende en la développant (\protected@xdef), puis
 %   l'écrit avec l'étiquette : ses macros mathématiques (V_{\max}…) n'y survivent pas
 %   (« Undefined control sequence »). Son crochet CaptionCommandsFix (configuré après

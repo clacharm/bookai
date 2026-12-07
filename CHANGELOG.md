@@ -25,9 +25,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
   nettoyé comme celui des PDF.
 - EPUB : avec `xcolor[table]`, les alignements d'amsmath (`aligned`, `align*`, `cases`,
   matrices…) faisaient boucler tex4ht (« TeX capacity exceeded »).
-- EPUB : `\color` dans un dessin TikZ imbriqué (`\tikz` dans un nœud) faisait boucler
-  le pilote dvisvgm de PGF (« TeX capacity exceeded ») ; sa couleur n'est plus enveloppée
-  qu'une fois.
+- EPUB : l'enveloppe de couleur du pilote dvisvgm de PGF est désactivée. Elle faisait
+  boucler un `\color` dans un dessin TikZ imbriqué (« TeX capacity exceeded ») et laissait
+  des groupes SVG ouverts : dvisvgm refusait la figure, absente de l'EPUB (25 figures
+  perdues dans un seul fascicule).
 - EPUB : un retour à la ligne (`\\`) dans un nœud TikZ hors environnement `tikzpicture`
   (`\tikz`, `circuitikz`) faisait encore boucler tex4ht avec `xcolor[table]`.
 - EPUB : `\underline` dans une légende de figure (avec hyperref) faisait échouer la

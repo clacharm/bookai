@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import zipfile
@@ -578,6 +579,14 @@ def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
     result = epub.export_epub(project, main, timeout=300)
     assert result.success, result.log_tail
     assert "capacity exceeded" not in result.log_tail
+    # Chaque dessin a son image : dvisvgm refusait un SVG aux groupes <g> mal fermés.
+    assert result.epub_path is not None
+    with zipfile.ZipFile(result.epub_path) as z:
+        names = {Path(n).name for n in z.namelist()}
+        pages = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xhtml"))
+    images = set(re.findall(r"src=['\"]([^'\"]+\.svg)", pages))
+    assert images
+    assert images <= names, images - names
 
 
 @pytest.mark.slow
