@@ -97,6 +97,16 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 % Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
 \InputIfFileExists{livre-epub.cfg}{}{}
 \begin{document}
+% - Pour \nameref, tex4ht recopie la légende en la développant (\protected@xdef), puis
+%   l'écrit avec l'étiquette : ses macros mathématiques (V_{\max}…) n'y survivent pas
+%   (« Undefined control sequence »). Son crochet CaptionCommandsFix (configuré après
+%   \begin{document}, une fois chargés les .4ht) donne aux légendes un titre vide pour
+%   \nameref ; l'étiquette et \ref restent intacts.
+\makeatletter
+\def\bookai@empty@caption@title#1#2{%
+  \expandafter\gdef\expandafter#1\expandafter{\csname a:newlabel\endcsname{}}}
+\Configure{CaptionCommandsFix}{\let\protected@xdef\bookai@empty@caption@title}
+\makeatother
 \EndPreamble
 """
 

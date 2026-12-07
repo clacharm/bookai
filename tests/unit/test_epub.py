@@ -606,13 +606,14 @@ def test_export_epub_amsmath_alignments_with_colortbl(tmp_path: Path) -> None:
 @pytest.mark.integration
 @pytest.mark.skipif(not epub.tex4ebook_available(), reason="tex4ebook absent")
 def test_export_epub_underline_in_caption_with_hyperref(tmp_path: Path) -> None:
-    """hyperref + \\underline dans une légende + \\label : « Undefined control sequence » (\\cur:lbl)."""
+    """hyperref + \\underline ou V_{\\max} dans une légende : « Undefined control sequence » au \\label."""
     project = tmp_path / "cours"
     project.mkdir()
     main = project / "livre.tex"
     main.write_text(
         "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{hyperref}\n\\begin{document}\n"
         "\\begin{figure}\\centering X\n\\caption{Impédance $\\underline{Z}=R$.}\\label{fig:z}\n"
+        "\\end{figure}\n\\begin{figure}\\centering Y\n\\caption{Crête $V_{\\max}=17$.}\\label{fig:v}\n"
         "\\end{figure}\nVoir~\\ref{fig:z}.\n\\end{document}\n",
         encoding="utf-8",
     )

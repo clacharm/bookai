@@ -19,6 +19,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : une formule avec indice ou opérateur (`V_{\max}`) dans une légende de figure
+  faisait échouer la conversion (tex4ht recopiait la légende pour `\nameref`).
 - EPUB : un « / » dans le titre créait un sous-dossier dans `epub/` ; le nom de fichier est
   nettoyé comme celui des PDF.
 - EPUB : avec `xcolor[table]`, les alignements d'amsmath (`aligned`, `align*`, `cases`,
