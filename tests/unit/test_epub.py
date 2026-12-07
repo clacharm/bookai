@@ -552,3 +552,23 @@ def test_postfix_epub_adds_ereader_css_once(tmp_path: Path) -> None:
     assert text.count(epub_postfix.EREADER_CSS_MARK) == 1
     assert "max-width:none" in text.replace(" ", "")
     assert "img,svg{max-width:100%;height:auto;}" in text.replace(" ", "").replace("\n", "")
+
+
+@pytest.mark.slow
+@pytest.mark.integration
+@pytest.mark.skipif(not epub.tex4ebook_available(), reason="tex4ebook absent")
+def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
+    """xcolor[table] + « \\\\ » dans un nœud TikZ : tex4ht bouclait (TeX capacity exceeded)."""
+    project = tmp_path / "fascicule"
+    project.mkdir()
+    main = project / "livre.tex"
+    main.write_text(
+        "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[table]{xcolor}\n\\usepackage{tikz}\n"
+        "\\begin{document}\nTexte.\n\\begin{tikzpicture}\n"
+        "\\node[draw,align=center] {\\textbf{Problème}\\\\{\\scriptsize aire}};\n"
+        "\\end{tikzpicture}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    result = epub.export_epub(project, main, timeout=300)
+    assert result.success, result.log_tail
+    assert "capacity exceeded" not in result.log_tail

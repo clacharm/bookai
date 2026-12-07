@@ -122,4 +122,32 @@ def compilation_title(project_dir: Path, cfg: BookaiConfig, main: Path) -> str |
         cfg = cfg.model_copy(deep=True)
         cfg.latex.main = main.relative_to(project_dir).as_posix()
         cfg.library.title = None
+        title, subtitle = resolve_title(project_dir, cfg)
+        if _shared_by_another_volume(project_dir, cfg, main, title):
+            return _with_volume_number(title, subtitle)
+        return title
     return resolve_title(project_dir, cfg)[0]
+
+
+def _shared_by_another_volume(project_dir: Path, cfg: BookaiConfig, main: Path, title: str) -> bool:
+    """Un autre tome de la collection porte-t-il le même titre de couverture ?"""
+    for volume in cfg.structure.volumes:
+        other = project_dir / volume / main.name
+        if other == main or not other.is_file():
+            continue
+        other_cfg = cfg.model_copy(deep=True)
+        other_cfg.latex.main = other.relative_to(project_dir).as_posix()
+        if resolve_title(project_dir, other_cfg)[0] == title:
+            return True
+    return False
+
+
+_VOLUME = re.compile(r"^\s*(Tome|Volume|Livre)\s+(\d+|[IVXLC]+)\b", re.IGNORECASE)
+
+
+def _with_volume_number(title: str, subtitle: str | None) -> str:
+    """« Langage algorithmique » + sous-titre « Tome 2 — … » -> « Langage algorithmique – Tome 2 »."""
+    m = _VOLUME.match(subtitle or "")
+    if m is None or re.search(rf"\b{m.group(1)}\b", title, re.IGNORECASE):
+        return title
+    return f"{title} – {m.group(1).capitalize()} {m.group(2)}"

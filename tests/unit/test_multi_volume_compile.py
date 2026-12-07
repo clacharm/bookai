@@ -47,6 +47,28 @@ def test_compilation_uses_volume_title_without_mutating_config(collection: Path)
     assert cfg.library.title == "Titre global"
 
 
+def test_volume_number_from_subtitle_added_to_shared_title(collection: Path) -> None:
+    """Deux tomes au même titre de couverture (« Langage algorithmique ») : le numéro vient du sous-titre."""
+    for number in (1, 2):
+        (collection / f"tome-{number}" / "livre.tex").write_text(
+            f"\\LivreMakeTitle\n  {{Langage algorithmique}}\n  {{Tome {number} --- Fondements : preuve}}{{a}}{{b}}",
+            encoding="utf-8",
+        )
+    cfg = load_book_toml(collection / "book.toml")
+    assert compilation_title(collection, cfg, collection / "tome-1/livre.tex") == "Langage algorithmique – Tome 1"
+    assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") == "Langage algorithmique – Tome 2"
+
+
+def test_distinct_volume_titles_keep_their_name(collection: Path) -> None:
+    """Titres déjà distincts (« La machine mise à nu ») : inchangés, même avec « Tome 2 » en sous-titre."""
+    for number, title in ((1, "Des origines"), (2, "La machine mise à nu")):
+        (collection / f"tome-{number}" / "livre.tex").write_text(
+            f"\\LivreMakeTitle{{{title}}}{{Tome {number} --- sous-titre}}{{a}}{{b}}", encoding="utf-8"
+        )
+    cfg = load_book_toml(collection / "book.toml")
+    assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") == "La machine mise à nu"
+
+
 @pytest.mark.parametrize("variant", ["standard", "ereader"])
 @pytest.mark.parametrize("tome", [None, "tome-2"])
 def test_api_publishes_titled_volume(collection: Path, variant: str, tome: str | None) -> None:

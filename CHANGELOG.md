@@ -14,6 +14,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Deux tomes au même titre de couverture (« Langage algorithmique ») : le numéro du
+  sous-titre est ajouté (« Langage algorithmique – Tome 2 ») ; le PDF titré et l'EPUB du
+  tome 2 n'écrasent plus ceux du tome 1. Les titres déjà distincts ne changent pas.
+- EPUB : `xcolor[table]` et un `\\` dans un nœud TikZ faisaient boucler tex4ht (« TeX
+  capacity exceeded ») : c'était le cas de tous les fascicules BUT.
 - EPUB sur liseuse (Kobo) : le texte débordait de l'écran (corps limité à `80ch`, figures
   SVG de largeur fixe). Chaque feuille de style reçoit des règles pour liseuse : pleine
   largeur, images ramenées à l'écran, lignes de code qui reviennent à la ligne.

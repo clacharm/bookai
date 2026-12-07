@@ -63,6 +63,9 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
   }
 \makeatother
 \ExplSyntaxOff
+% - xcolor[table] (colortbl) + « \\ » dans un nœud TikZ (align=center) : tex4ht boucle
+%   sur \everycr (TeX capacity exceeded). Un nœud TikZ n'est pas un tableau : on le vide.
+\AddToHook{env/tikzpicture/begin}{\everycr{}}
 \begin{document}
 \EndPreamble
 """
