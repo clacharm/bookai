@@ -664,3 +664,15 @@ def test_epub_source_prefers_epub_main_for_the_book(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_tex4ebook_cfg_loads_book_epub_settings() -> None:
     assert "\\InputIfFileExists{livre-epub.cfg}" in epub.TEX4EBOOK_CFG
+
+
+@pytest.mark.unit
+def test_html_span_inside_math_becomes_mtext() -> None:
+    m = "<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'>"
+    fixed, _ = epub_postfix.wrap_bare_math(
+        f"{m}<mrow><mi>x</mi><span class='ec-lmtt-10'>brut</span>"
+        f"<mtext><span class='ui'>OK</span></mtext></mrow></math>"
+    )
+    assert fixed == f"{m}<mrow><mi>x</mi><mtext>brut</mtext><mtext>OK</mtext></mrow></math>"
+    fixed, _ = epub_postfix.wrap_bare_math(f"{m}<mrow><span class='x'><mi>a</mi> = </span></mrow></math>")
+    assert fixed == f"{m}<mrow><mi>a</mi><mo>=</mo></mrow></math>"

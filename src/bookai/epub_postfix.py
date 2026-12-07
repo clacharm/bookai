@@ -306,6 +306,21 @@ def _tokenize_math_text(text: str) -> str:
     return "".join(out)
 
 
+def _span_holds_math(parts: list[str], start: int) -> bool:
+    """Le <span> ouvert en ``parts[start]`` contient-il des éléments MathML (alors il est retiré) ?"""
+    depth = 0
+    for part in parts[start:]:
+        if part.startswith("<span"):
+            depth += 1
+        elif part.startswith("</span"):
+            depth -= 1
+            if depth == 0:
+                return False
+        elif part.startswith("<") and not part.startswith(("</", "<!--")):
+            return True
+    return False
+
+
 def wrap_bare_math(text: str) -> tuple[str, int]:
     """Texte nu dans une formule (``<math>32</math>``, ``<mrow> U = …``) : refusé par le schéma
     MathML, enveloppé dans ``<mn>``, ``<mi>`` ou ``<mo>``."""
@@ -315,17 +330,35 @@ def wrap_bare_math(text: str) -> tuple[str, int]:
         nonlocal count
         parts = re.split(r"(<[^>]+>)", block.group(0))
         stack: list[str] = []
+
+        def parent() -> str | None:
+            # Un <span> retiré est transparent : le parent est l'élément MathML au-dessus.
+            return next((name for name in reversed(stack) if name != "span-drop"), None)
+
         for i, part in enumerate(parts):
             if part.startswith("<"):
                 name = re.match(r"</?([\w:-]+)", part)
                 if name is None or part.startswith("<!--"):
                     continue
-                if part.startswith("</"):
+                closing = part.startswith("</")
+                if name.group(1) == "span":
+                    # HTML dans une formule (\texttt, \ui en mode math) : refusé par MathML.
+                    count += 1
+                    if closing:
+                        kind = stack.pop() if stack else "span-drop"
+                        parts[i] = "</mtext>" if kind == "mtext" else ""
+                    elif parent() in _MATH_TOKEN_ELEMENTS or _span_holds_math(parts, i):
+                        stack.append("span-drop")
+                        parts[i] = ""
+                    else:
+                        stack.append("mtext")
+                        parts[i] = "<mtext>"
+                elif closing:
                     if stack:
                         stack.pop()
                 elif not part.endswith("/>"):
                     stack.append(name.group(1))
-            elif part.strip() and (not stack or stack[-1] not in _MATH_TOKEN_ELEMENTS):
+            elif part.strip() and parent() not in _MATH_TOKEN_ELEMENTS:
                 parts[i] = _tokenize_math_text(part)
                 count += 1
         return "".join(parts)

@@ -19,6 +19,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : les balises HTML (`<span>`) que tex4ht laisse dans les formules MathML
+  (`\texttt`, macros du livre en mode math) deviennent `<mtext>` ou sont retirées ;
+  EPUBCheck refusait ces formules.
 - EPUB : texte nu dans une formule MathML (`<math>32</math>`, `<mrow> U = …`), produit par
   tex4ht dans les fascicules BUT : découpé en `<mn>`, `<mi>`, `<mo>` (2 888 erreurs EPUBCheck
   ramenées à 53 sur le fascicule de programmation).
