@@ -86,8 +86,8 @@ def test_compiles_both_formats_with_titled_pdfs_and_one_prebuild_per_project(boo
         assert call.args[3] == 42
         assert "TEXINPUTS" in call.args[4]
     for directory, title in (
-        ("collection/tome-1", "Premier"),
-        ("collection/tome-2", "Second"),
+        ("collection/tome-1", "Premier – Tome 1"),
+        ("collection/tome-2", "Second – Tome 2"),
         ("Pedagogie/BUT/GEII/solo", "Seul"),
     ):
         volume = books / directory
@@ -214,14 +214,14 @@ def test_output_dir_collects_titled_pdfs(books: Path, tmp_path: Path) -> None:
         result = _run(books, "--variant", "both", "--sortie", str(out))
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in out.iterdir()) == [
-        "Premier (liseuse).pdf",
-        "Premier.pdf",
-        "Second (liseuse).pdf",
-        "Second.pdf",
+        "Premier – Tome 1 (liseuse).pdf",
+        "Premier – Tome 1.pdf",
+        "Second – Tome 2 (liseuse).pdf",
+        "Second – Tome 2.pdf",
         "Seul (liseuse).pdf",
         "Seul.pdf",
     ]
-    assert (out / "Premier.pdf").read_bytes() == b"%PDF standard"
+    assert (out / "Premier – Tome 1.pdf").read_bytes() == b"%PDF standard"
     assert "6 fichier(s) copié(s)" in result.output
 
 
@@ -240,7 +240,7 @@ def test_epub_exported_for_each_book_and_copied_to_output(books: Path, tmp_path:
     assert export.call_count == 3
     tomes = sorted(str(c.kwargs.get("tome")) for c in export.call_args_list)
     assert tomes == ["None", "tome-1", "tome-2"]
-    assert {"Premier.epub", "Second.epub", "Seul.epub"} <= {p.name for p in out.iterdir()}
+    assert {"Premier – Tome 1.epub", "Second – Tome 2.epub", "Seul.epub"} <= {p.name for p in out.iterdir()}
     assert "3/3 EPUB" in result.output
 
 

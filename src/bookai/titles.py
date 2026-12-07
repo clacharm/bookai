@@ -123,31 +123,48 @@ def compilation_title(project_dir: Path, cfg: BookaiConfig, main: Path) -> str |
         cfg.latex.main = main.relative_to(project_dir).as_posix()
         cfg.library.title = None
         title, subtitle = resolve_title(project_dir, cfg)
-        if _shared_by_another_volume(project_dir, cfg, main, title):
-            return _with_volume_number(title, subtitle)
-        return title
+        return _volume_title(title, subtitle, main_text(project_dir, cfg), main.parent.name, series_name(cfg))
     return resolve_title(project_dir, cfg)[0]
 
 
-def _shared_by_another_volume(project_dir: Path, cfg: BookaiConfig, main: Path, title: str) -> bool:
-    """Un autre tome de la collection porte-t-il le même titre de couverture ?"""
-    for volume in cfg.structure.volumes:
-        other = project_dir / volume / main.name
-        if other == main or not other.is_file():
-            continue
-        other_cfg = cfg.model_copy(deep=True)
-        other_cfg.latex.main = other.relative_to(project_dir).as_posix()
-        if resolve_title(project_dir, other_cfg)[0] == title:
-            return True
-    return False
+_VOLUME_WORD = r"(Tome|Volume|Livre)\s+(\d+|[IVXLC]+)\b"
+_VOLUME_AT_START = re.compile(r"^\s*" + _VOLUME_WORD, re.IGNORECASE)
+_VOLUME_ANYWHERE = re.compile(r"\b" + _VOLUME_WORD, re.IGNORECASE)
+_VOLUME_DIR = re.compile(r"^(tome|volume|livre)-?(\d+)", re.IGNORECASE)
 
 
-_VOLUME = re.compile(r"^\s*(Tome|Volume|Livre)\s+(\d+|[IVXLC]+)\b", re.IGNORECASE)
+def series_name(cfg: BookaiConfig) -> str | None:
+    """Nom de la série : [library] collection, sinon le nom du projet s'il n'est pas un identifiant."""
+    if cfg.library.collection:
+        return cfg.library.collection
+    name = cfg.project.name.strip()
+    return None if not name or re.fullmatch(r"[A-Za-z0-9_\-]+", name) else name
 
 
-def _with_volume_number(title: str, subtitle: str | None) -> str:
-    """« Langage algorithmique » + sous-titre « Tome 2 — … » -> « Langage algorithmique – Tome 2 »."""
-    m = _VOLUME.match(subtitle or "")
-    if m is None or re.search(rf"\b{m.group(1)}\b", title, re.IGNORECASE):
+def _squash(text: str) -> str:
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
+
+
+def _volume_title(title: str, subtitle: str | None, tex: str, directory: str, series: str | None) -> str:
+    """« Titre du tome – Série – Tome N » (« Langage algorithmique – Tome 2 » si titre = série).
+
+    Numéro pris dans le sous-titre (« Tome 2 — … »), sinon dans ``\\title``, sinon dans le nom du
+    dossier (``tome-2-…``). Un titre qui porte déjà un numéro (« Livre 1 : … ») reste tel quel.
+    """
+    if _VOLUME_ANYWHERE.search(title):
         return title
-    return f"{title} – {m.group(1).capitalize()} {m.group(2)}"
+    found = _VOLUME_AT_START.match(subtitle or "")
+    if found is None:
+        groups = _groups_after(tex, "\\title", 1)
+        found = _VOLUME_ANYWHERE.search(clean_latex(groups[0])) if groups else None
+    if found is not None:
+        number = f"{found.group(1).capitalize()} {found.group(2)}"
+    else:
+        folder = _VOLUME_DIR.match(directory)
+        if folder is None:
+            return title
+        number = f"{folder.group(1).capitalize()} {int(folder.group(2))}"
+    parts = [title]
+    if series and _squash(series) not in _squash(title):
+        parts.append(series)
+    return " – ".join([*parts, number])

@@ -14,9 +14,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
-- Deux tomes au même titre de couverture (« Langage algorithmique ») : le numéro du
-  sous-titre est ajouté (« Langage algorithmique – Tome 2 ») ; le PDF titré et l'EPUB du
-  tome 2 n'écrasent plus ceux du tome 1. Les titres déjà distincts ne changent pas.
+- Titre d'un tome (PDF titré, EPUB, dossier de sortie) : « Titre du tome – Série – Tome N »
+  (« La machine mise à nu – L'Informatique : histoire, langages, pratiques – Tome 2 »). La
+  série vient de `[library] collection`, sinon du nom du projet s'il est lisible ; elle
+  n'est pas répétée quand le titre la contient (« Langage algorithmique – Tome 2 »). Le
+  numéro vient du sous-titre, de `\title` ou du dossier du tome. Deux tomes au même titre
+  de couverture n'écrasent plus leurs fichiers.
 - EPUB : `xcolor[table]` et un `\\` dans un nœud TikZ faisaient boucler tex4ht (« TeX
   capacity exceeded ») : c'était le cas de tous les fascicules BUT.
 - EPUB sur liseuse (Kobo) : le texte débordait de l'écran (corps limité à `80ch`, figures

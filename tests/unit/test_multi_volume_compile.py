@@ -55,18 +55,56 @@ def test_volume_number_from_subtitle_added_to_shared_title(collection: Path) -> 
             encoding="utf-8",
         )
     cfg = load_book_toml(collection / "book.toml")
+    cfg.project.name = "Langage algorithmique"  # série = titre : pas répétée
     assert compilation_title(collection, cfg, collection / "tome-1/livre.tex") == "Langage algorithmique – Tome 1"
     assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") == "Langage algorithmique – Tome 2"
 
 
-def test_distinct_volume_titles_keep_their_name(collection: Path) -> None:
-    """Titres déjà distincts (« La machine mise à nu ») : inchangés, même avec « Tome 2 » en sous-titre."""
+def test_every_volume_title_gets_its_number(collection: Path) -> None:
+    """Titres distincts aussi : « La machine mise à nu – Tome 2 »."""
     for number, title in ((1, "Des origines"), (2, "La machine mise à nu")):
         (collection / f"tome-{number}" / "livre.tex").write_text(
             f"\\LivreMakeTitle{{{title}}}{{Tome {number} --- sous-titre}}{{a}}{{b}}", encoding="utf-8"
         )
     cfg = load_book_toml(collection / "book.toml")
-    assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") == "La machine mise à nu"
+    assert (
+        compilation_title(collection, cfg, collection / "tome-2/livre.tex")
+        == "La machine mise à nu – Transmission numérique – Tome 2"
+    )
+
+
+def test_volume_number_from_folder_name(collection: Path) -> None:
+    (collection / "tome-2" / "livre.tex").write_text(
+        "\\LivreMakeTitle{Radio numérique}{Des bits sur les ondes}{a}{b}", encoding="utf-8"
+    )
+    cfg = load_book_toml(collection / "book.toml")
+    assert (
+        compilation_title(collection, cfg, collection / "tome-2/livre.tex")
+        == "Radio numérique – Transmission numérique – Tome 2"
+    )
+
+
+def test_series_from_library_collection_and_identifier_names(collection: Path) -> None:
+    toml = (collection / "book.toml").read_text(encoding="utf-8")
+    (collection / "book.toml").write_text(
+        toml.replace('name = "Transmission numérique"', 'name = "radio"'), encoding="utf-8"
+    )
+    (collection / "tome-2" / "livre.tex").write_text("\\LivreMakeTitle{Radio numérique}{x}{a}{b}", encoding="utf-8")
+    cfg = load_book_toml(collection / "book.toml")
+    assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") == "Radio numérique – Tome 2"
+    cfg.library.collection = "Radio et transmission"
+    assert (
+        compilation_title(collection, cfg, collection / "tome-2/livre.tex")
+        == "Radio numérique – Radio et transmission – Tome 2"
+    )
+
+
+def test_title_with_number_unchanged(collection: Path) -> None:
+    (collection / "tome-1" / "livre.tex").write_text(
+        "\\LivreMakeTitle{Livre 1 : Le temps des machines}{Avant l'ADSL}{a}{b}", encoding="utf-8"
+    )
+    cfg = load_book_toml(collection / "book.toml")
+    assert compilation_title(collection, cfg, collection / "tome-1/livre.tex") == "Livre 1 : Le temps des machines"
 
 
 @pytest.mark.parametrize("variant", ["standard", "ereader"])
