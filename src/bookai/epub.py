@@ -69,6 +69,16 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 %   dans tout dessin TikZ (environnement tikzpicture, \tikz, circuitikz…).
 \AddToHook{env/tikzpicture/begin}{\everycr{}}
 \AtBeginDocument{\ifdefined\tikzset\tikzset{every picture/.append style={execute at begin picture={\everycr{}}}}\fi}
+%   Même boucle dans les alignements d'amsmath (aligned, align*, cases, pmatrix…).
+\ExplSyntaxOn
+\clist_map_inline:nn
+  {
+    aligned, alignedat, gathered, split, align, align*, alignat, alignat*, gather, gather*,
+    flalign, flalign*, multline, multline*, cases, matrix, pmatrix, bmatrix, Bmatrix,
+    vmatrix, Vmatrix, smallmatrix
+  }
+  { \AddToHook{env/#1/begin}{\everycr{}} }
+\ExplSyntaxOff
 % - tex4ht redéfinit \underline par un \def (non robuste) : dans une légende, hyperref le
 %   développe et le \label qui suit échoue (« Undefined control sequence », \cur:lbl).
 \AddToHook{begindocument/end}{\let\bookaiUnderline\underline\protected\def\underline{\bookaiUnderline}}

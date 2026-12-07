@@ -580,6 +580,28 @@ def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
 @pytest.mark.slow
 @pytest.mark.integration
 @pytest.mark.skipif(not epub.tex4ebook_available(), reason="tex4ebook absent")
+def test_export_epub_amsmath_alignments_with_colortbl(tmp_path: Path) -> None:
+    """xcolor[table] + aligned, align*, cases, pmatrix : tex4ht bouclait sur \\everycr."""
+    project = tmp_path / "cours"
+    project.mkdir()
+    main = project / "livre.tex"
+    main.write_text(
+        "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[table]{xcolor}\n"
+        "\\usepackage{amsmath}\n\\begin{document}\n"
+        "\\[\\begin{aligned} A &= 1 \\\\ B &= 2 \\end{aligned}\\]\n"
+        "\\begin{align*} C &= 3 \\\\ D &= 4 \\end{align*}\n"
+        "\\[ f = \\begin{cases} 0 & x<0 \\\\ 1 & x \\geq 0 \\end{cases}"
+        " \\quad \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix} \\]\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    result = epub.export_epub(project, main, timeout=300)
+    assert result.success, result.log_tail
+    assert "capacity exceeded" not in result.log_tail
+
+
+@pytest.mark.slow
+@pytest.mark.integration
+@pytest.mark.skipif(not epub.tex4ebook_available(), reason="tex4ebook absent")
 def test_export_epub_underline_in_caption_with_hyperref(tmp_path: Path) -> None:
     """hyperref + \\underline dans une légende + \\label : « Undefined control sequence » (\\cur:lbl)."""
     project = tmp_path / "cours"
