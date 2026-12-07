@@ -14,6 +14,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB sur liseuse (Kobo) : le texte débordait de l'écran (corps limité à `80ch`, figures
+  SVG de largeur fixe). Chaque feuille de style reçoit des règles pour liseuse : pleine
+  largeur, images ramenées à l'écran, lignes de code qui reviennent à la ligne.
 - EPUB d'un tome : les dossiers voisins du tome (`latex_styles`, autres tomes) sont visibles
   depuis la copie de travail de tex4ebook ; `../latex_styles/style.sty` n'y était pas trouvé.
 - EPUB d'un gros livre : tex4ebook passait plus de 30 min par passe LaTeX à chercher des

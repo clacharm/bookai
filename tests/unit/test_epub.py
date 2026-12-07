@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from bookai import epub
+from bookai import epub, epub_postfix
 from bookai.epub_postfix import fix_opf, fix_xhtml, postfix_epub
 from bookai.web.server import create_app
 from bookai.web.settings import WebSettings
@@ -534,3 +534,21 @@ def test_fast_logcheck_is_linear_and_detects_fatal_errors(tmp_path: Path, ending
     ).stdout.split()
     assert out[-2] == expected
     assert float(out[-1]) < 2.0
+
+
+@pytest.mark.unit
+def test_postfix_epub_adds_ereader_css_once(tmp_path: Path) -> None:
+    """Kobo : body limité à 80ch et SVG en points débordaient de l'écran."""
+    css = "body{ margin:1em auto; max-width:80ch; padding:0 .62em; }\n"
+    src = _make_epub(tmp_path / "in.epub", {"OEBPS/ch1.xhtml": _xhtml("<p>x</p>"), "OEBPS/livre.css": css})
+    once = tmp_path / "once.epub"
+    stats = postfix_epub(src, once)
+    assert stats["css"] == 1
+    twice = tmp_path / "twice.epub"
+    assert postfix_epub(once, twice)["css"] == 0  # idempotent : un EPUB déjà corrigé reste tel quel
+    with zipfile.ZipFile(twice) as z:
+        text = z.read("OEBPS/livre.css").decode()
+    assert text.startswith(css)
+    assert text.count(epub_postfix.EREADER_CSS_MARK) == 1
+    assert "max-width:none" in text.replace(" ", "")
+    assert "img,svg{max-width:100%;height:auto;}" in text.replace(" ", "").replace("\n", "")

@@ -22,6 +22,8 @@ livres de ~/Mes_Livres et validés avec EPUBCheck :
 - propriété ``mathml`` du manifeste OPF déclarée sur un fichier sans formule (ou
   absente d'un fichier qui en contient) : recalculée ;
 - ``<dc:creator>`` vide (livre sans auteur déclaré) : supprimé.
+- feuille de style pensée pour un navigateur (``body`` limité à ``80ch``, SVG de largeur fixe
+  en points, lignes insécables) : complétée par des règles pour liseuse (Kobo…).
 """
 
 from __future__ import annotations
@@ -170,9 +172,28 @@ def fix_xhtml(
     return (f"{doctype}\n" if doctype else "") + out, n
 
 
+EREADER_CSS_MARK = "/* bookai : liseuses */"
+# tex4ht compose pour un navigateur. Sur une liseuse (moteur Adobe de la Kobo notamment),
+# « max-width:80ch » et les SVG de 400 pt de large font déborder le texte de l'écran.
+EREADER_CSS = f"""
+{EREADER_CSS_MARK}
+body {{ max-width: none; margin: 0; padding: 0 0.3em; }}
+img, svg {{ max-width: 100%; height: auto; }}
+table {{ max-width: 100%; }}
+div.lstlisting, pre {{ white-space: pre-wrap; overflow-wrap: break-word; word-wrap: break-word; }}
+.obeylines-h, td.displaylines {{ white-space: normal; }}
+"""
+
+
+def _fix_css(text: str) -> tuple[str, int]:
+    if EREADER_CSS_MARK in text:
+        return text, 0
+    return text.rstrip("\n") + "\n" + EREADER_CSS, 1
+
+
 def postfix_epub(src: Path, dst: Path) -> dict[str, int]:
     """Réécrit ``src`` corrigé dans ``dst``. Retourne les compteurs de corrections."""
-    stats = {"rowlines": 0, "title": 0, "structure": 0, "mathml": 0, "opf": 0}
+    stats = {"rowlines": 0, "title": 0, "structure": 0, "mathml": 0, "opf": 0, "css": 0}
     with zipfile.ZipFile(src) as zin:
         names = set(zin.namelist())
         opf = next(name for name in names if name.endswith(".opf"))
@@ -190,6 +211,10 @@ def postfix_epub(src: Path, dst: Path) -> dict[str, int]:
                 data = zin.read(info.filename)
                 if info.filename.endswith(".xhtml"):
                     data = _fix_file(info.filename, texts[info.filename], title, names, ids, stats).encode("utf-8")
+                elif info.filename.endswith(".css"):
+                    css, k = _fix_css(data.decode("utf-8"))
+                    stats["css"] += k
+                    data = css.encode("utf-8")
                 elif info.filename == opf:
                     text, k = fix_opf(data.decode("utf-8"), posixpath.dirname(opf), with_math)
                     stats["opf"] += k
