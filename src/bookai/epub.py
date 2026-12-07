@@ -72,6 +72,17 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 % - tex4ht redéfinit \underline par un \def (non robuste) : dans une légende, hyperref le
 %   développe et le \label qui suit échoue (« Undefined control sequence », \cur:lbl).
 \AddToHook{begindocument/end}{\let\bookaiUnderline\underline\protected\def\underline{\bookaiUnderline}}
+% - pgfsys-dvisvgm enveloppe \set@color à chaque dessin sans vérifier qu'il l'a déjà fait :
+%   dans un \tikz imbriqué, l'« original » devient la version enveloppée, qui s'appelle
+%   elle-même (TeX capacity exceeded dès qu'un \color y figure). On n'enveloppe qu'une fois.
+\makeatletter
+\def\bookai@svg@set@color{\special{dvisvgm:raw <g fill="black">}\pgfsys@svg@set@color@orig}
+\def\bookai@svg@reset@color{\special{dvisvgm:raw </g>}\pgfsys@svg@reset@color@orig}
+\AtBeginDocument{\ifdefined\pgfsys@text@to@black@hook
+  \def\pgfsys@text@to@black@hook{\ifx\set@color\bookai@svg@set@color\else
+    \let\pgfsys@svg@set@color@orig\set@color\let\pgfsys@svg@reset@color@orig\reset@color
+    \let\set@color\bookai@svg@set@color\let\reset@color\bookai@svg@reset@color\fi}\fi}
+\makeatother
 % Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
 \InputIfFileExists{livre-epub.cfg}{}{}
 \begin{document}

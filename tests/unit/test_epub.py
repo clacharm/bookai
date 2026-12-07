@@ -558,7 +558,8 @@ def test_postfix_epub_adds_ereader_css_once(tmp_path: Path) -> None:
 @pytest.mark.integration
 @pytest.mark.skipif(not epub.tex4ebook_available(), reason="tex4ebook absent")
 def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
-    """xcolor[table] + « \\\\ » dans un nœud TikZ : tex4ht bouclait (TeX capacity exceeded)."""
+    """tex4ht bouclait (TeX capacity exceeded) : « \\\\ » dans un nœud TikZ avec xcolor[table],
+    et \\color dans un dessin TikZ imbriqué (pgfsys-dvisvgm)."""
     project = tmp_path / "fascicule"
     project.mkdir()
     main = project / "livre.tex"
@@ -566,7 +567,9 @@ def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
         "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[table]{xcolor}\n\\usepackage{tikz}\n"
         "\\begin{document}\nTexte.\n\\begin{tikzpicture}\n"
         "\\node[draw,align=center] {\\textbf{Problème}\\\\{\\scriptsize aire}};\n"
-        "\\end{tikzpicture}\nEn ligne \\tikz\\node[align=center] {idéal\\\\$m$};.\n\\end{document}\n",
+        "\\end{tikzpicture}\nEn ligne \\tikz\\node[align=center] {idéal\\\\$m$};.\n"
+        "\\begin{tikzpicture}\\node {\\tikz\\node[font=\\color{white}]{!}; Arrêt};\\end{tikzpicture}\n"
+        "\\end{document}\n",
         encoding="utf-8",
     )
     result = epub.export_epub(project, main, timeout=300)

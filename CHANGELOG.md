@@ -19,6 +19,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : `\color` dans un dessin TikZ imbriqué (`\tikz` dans un nœud) faisait boucler
+  le pilote dvisvgm de PGF (« TeX capacity exceeded ») ; sa couleur n'est plus enveloppée
+  qu'une fois.
 - EPUB : un retour à la ligne (`\\`) dans un nœud TikZ hors environnement `tikzpicture`
   (`\tikz`, `circuitikz`) faisait encore boucler tex4ht avec `xcolor[table]`.
 - EPUB : `\underline` dans une légende de figure (avec hyperref) faisait échouer la
