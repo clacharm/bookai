@@ -67,6 +67,9 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 % - xcolor[table] (colortbl) + « \\ » dans un nœud TikZ (align=center) : tex4ht boucle
 %   sur \everycr (TeX capacity exceeded). Un nœud TikZ n'est pas un tableau : on le vide.
 \AddToHook{env/tikzpicture/begin}{\everycr{}}
+% - tex4ht redéfinit \underline par un \def (non robuste) : dans une légende, hyperref le
+%   développe et le \label qui suit échoue (« Undefined control sequence », \cur:lbl).
+\AddToHook{begindocument/end}{\let\bookaiUnderline\underline\protected\def\underline{\bookaiUnderline}}
 % Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
 \InputIfFileExists{livre-epub.cfg}{}{}
 \begin{document}

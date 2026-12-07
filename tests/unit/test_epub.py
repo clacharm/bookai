@@ -574,6 +574,28 @@ def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
     assert "capacity exceeded" not in result.log_tail
 
 
+@pytest.mark.slow
+@pytest.mark.integration
+@pytest.mark.skipif(not epub.tex4ebook_available(), reason="tex4ebook absent")
+def test_export_epub_underline_in_caption_with_hyperref(tmp_path: Path) -> None:
+    """hyperref + \\underline dans une légende + \\label : « Undefined control sequence » (\\cur:lbl)."""
+    project = tmp_path / "cours"
+    project.mkdir()
+    main = project / "livre.tex"
+    main.write_text(
+        "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{hyperref}\n\\begin{document}\n"
+        "\\begin{figure}\\centering X\n\\caption{Impédance $\\underline{Z}=R$.}\\label{fig:z}\n"
+        "\\end{figure}\nVoir~\\ref{fig:z}.\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    result = epub.export_epub(project, main, timeout=300)
+    assert result.success, result.log_tail
+    assert result.epub_path is not None
+    with zipfile.ZipFile(result.epub_path) as z:
+        pages = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xhtml"))
+    assert "mml-underline" in pages
+
+
 @pytest.mark.unit
 def test_postfix_epub_sets_title_and_series_metadata(tmp_path: Path) -> None:
     """Kobo affichait « Unnamed » : titre complet et série (EPUB 3 + calibre) dans l'OPF."""

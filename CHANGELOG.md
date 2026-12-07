@@ -19,6 +19,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : `\underline` dans une légende de figure (avec hyperref) faisait échouer la
+  conversion (« Undefined control sequence » sur le `\label` suivant) : la configuration
+  tex4ebook le rend robuste.
 - EPUB : les balises HTML (`<span>`) que tex4ht laisse dans les formules MathML
   (`\texttt`, macros du livre en mode math) deviennent `<mtext>` ou sont retirées ;
   EPUBCheck refusait ces formules.
