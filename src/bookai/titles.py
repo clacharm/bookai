@@ -145,26 +145,44 @@ def _squash(text: str) -> str:
     return "".join(ch for ch in text.casefold() if ch.isalnum())
 
 
-def _volume_title(title: str, subtitle: str | None, tex: str, directory: str, series: str | None) -> str:
-    """« Titre du tome – Série – Tome N » (« Langage algorithmique – Tome 2 » si titre = série).
-
-    Numéro pris dans le sous-titre (« Tome 2 — … »), sinon dans ``\\title``, sinon dans le nom du
-    dossier (``tome-2-…``). Un titre qui porte déjà un numéro (« Livre 1 : … ») reste tel quel.
-    """
-    if _VOLUME_ANYWHERE.search(title):
-        return title
-    found = _VOLUME_AT_START.match(subtitle or "")
+def _volume_number(title: str, subtitle: str | None, tex: str, directory: str) -> tuple[str, str] | None:
+    """(« Tome », « 2 ») : dans le titre, sinon le sous-titre, sinon ``\\title``, sinon le dossier."""
+    found = _VOLUME_ANYWHERE.search(title) or _VOLUME_AT_START.match(subtitle or "")
     if found is None:
         groups = _groups_after(tex, "\\title", 1)
         found = _VOLUME_ANYWHERE.search(clean_latex(groups[0])) if groups else None
     if found is not None:
-        number = f"{found.group(1).capitalize()} {found.group(2)}"
-    else:
-        folder = _VOLUME_DIR.match(directory)
-        if folder is None:
-            return title
-        number = f"{folder.group(1).capitalize()} {int(folder.group(2))}"
+        return found.group(1).capitalize(), found.group(2).upper() if not found.group(2).isdigit() else found.group(2)
+    folder = _VOLUME_DIR.match(directory)
+    if folder is None:
+        return None
+    return folder.group(1).capitalize(), str(int(folder.group(2)))
+
+
+def _volume_title(title: str, subtitle: str | None, tex: str, directory: str, series: str | None) -> str:
+    """« Titre du tome – Série – Tome N » (« Langage algorithmique – Tome 2 » si titre = série).
+
+    Un titre qui porte déjà un numéro (« Livre 1 : … ») reste tel quel.
+    """
+    number = _volume_number(title, subtitle, tex, directory)
+    if number is None or _VOLUME_ANYWHERE.search(title):
+        return title
     parts = [title]
     if series and _squash(series) not in _squash(title):
         parts.append(series)
-    return " – ".join([*parts, number])
+    return " – ".join([*parts, " ".join(number)])
+
+
+def volume_series(project_dir: Path, cfg: BookaiConfig, main: Path) -> tuple[str, str] | None:
+    """(série, rang) d'un tome de collection, pour les métadonnées EPUB ; None hors collection."""
+    if cfg.structure.mode != "multi-volume" or main.parent == project_dir:
+        return None
+    series = series_name(cfg)
+    if series is None:
+        return None
+    vcfg = cfg.model_copy(deep=True)
+    vcfg.latex.main = main.relative_to(project_dir).as_posix()
+    vcfg.library.title = None
+    title, subtitle = resolve_title(project_dir, vcfg)
+    number = _volume_number(title, subtitle, main_text(project_dir, vcfg), main.parent.name)
+    return (series, number[1]) if number is not None and number[1].isdigit() else None

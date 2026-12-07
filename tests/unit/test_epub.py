@@ -572,3 +572,52 @@ def test_export_epub_tikz_line_break_with_colortbl(tmp_path: Path) -> None:
     result = epub.export_epub(project, main, timeout=300)
     assert result.success, result.log_tail
     assert "capacity exceeded" not in result.log_tail
+
+
+@pytest.mark.unit
+def test_postfix_epub_sets_title_and_series_metadata(tmp_path: Path) -> None:
+    """Kobo affichait « Unnamed » : titre complet et série (EPUB 3 + calibre) dans l'OPF."""
+    src = tmp_path / "in.epub"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr(
+            "OEBPS/content.opf",
+            "<package><metadata xmlns:dc='http://purl.org/dc/elements/1.1/'>"
+            "<dc:title id='t'>Unnamed</dc:title></metadata></package>",
+        )
+        z.writestr(
+            "OEBPS/ch1.xhtml",
+            XHTML_HEAD.replace("<title></title>", "<title>Unnamed</title>") + "<p>x</p></body></html>",
+        )
+    title = "Chaînes de Markov – Penser l'IA en matériel – Tome 9"
+    once = tmp_path / "once.epub"
+    stats = postfix_epub(src, once, title=title, series=("Penser l'IA en matériel", "9"))
+    assert stats["metadata"] == 1
+    twice = tmp_path / "twice.epub"
+    postfix_epub(once, twice, title=title, series=("Penser l'IA en matériel", "9"))
+    with zipfile.ZipFile(twice) as z:
+        opf = z.read("OEBPS/content.opf").decode()
+        page = z.read("OEBPS/ch1.xhtml").decode()
+    assert "<dc:title id='t'>Chaînes de Markov – Penser l&#x27;IA en matériel – Tome 9</dc:title>" in opf
+    assert opf.count("belongs-to-collection") == 1  # idempotent
+    assert 'property="group-position">9<' in opf
+    assert '<meta name="calibre:series" content="Penser l&#x27;IA en matériel"/>' in opf
+    assert '<meta name="calibre:series_index" content="9"/>' in opf
+    assert "Unnamed" not in page
+
+
+@pytest.mark.unit
+def test_book_metadata_for_a_collection_volume(tmp_path: Path) -> None:
+    (tmp_path / "book.toml").write_text(
+        '[project]\nname = "Radio et transmission"\n[structure]\nmode = "multi-volume"\nvolumes = ["tome-2"]\n'
+        '[latex]\nmain = "tome-2/livre.tex"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "tome-2").mkdir()
+    main = tmp_path / "tome-2" / "livre.tex"
+    main.write_text("\\LivreMakeTitle{Radio numérique}{x}{a}{b}", encoding="utf-8")
+    assert epub.book_metadata(tmp_path, main, None) == (
+        "Radio numérique – Radio et transmission – Tome 2",
+        ("Radio et transmission", "2"),
+    )
+    assert epub.book_metadata(tmp_path / "absent", main, "Titre") == ("Titre", None)

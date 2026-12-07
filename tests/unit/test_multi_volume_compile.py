@@ -14,7 +14,7 @@ from bookai.cli import app
 from bookai.compile_runner import CompileResult
 from bookai.config import load_book_toml
 from bookai.library import describe_all
-from bookai.titles import compilation_title
+from bookai.titles import compilation_title, volume_series
 from bookai.web.server import create_app
 from bookai.web.settings import WebSettings
 
@@ -164,3 +164,13 @@ def test_documents_keep_original_names(collection: Path) -> None:
     cfg = load_book_toml(collection / "book.toml")
     cfg.documents = DocumentsConfig()
     assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") is None
+
+
+def test_volume_series_for_epub_metadata(collection: Path) -> None:
+    (collection / "tome-2" / "livre.tex").write_text(
+        "\\LivreMakeTitle{Radio numérique}{Tome 2 --- x}{a}{b}", encoding="utf-8"
+    )
+    cfg = load_book_toml(collection / "book.toml")
+    assert volume_series(collection, cfg, collection / "tome-2/livre.tex") == ("Transmission numérique", "2")
+    cfg.structure.mode = "mono-volume"
+    assert volume_series(collection, cfg, collection / "tome-2/livre.tex") is None

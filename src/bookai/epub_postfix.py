@@ -191,14 +191,49 @@ def _fix_css(text: str) -> tuple[str, int]:
     return text.rstrip("\n") + "\n" + EREADER_CSS, 1
 
 
-def postfix_epub(src: Path, dst: Path) -> dict[str, int]:
-    """Réécrit ``src`` corrigé dans ``dst``. Retourne les compteurs de corrections."""
-    stats = {"rowlines": 0, "title": 0, "structure": 0, "mathml": 0, "opf": 0, "css": 0}
+_SERIES_BLOCK = re.compile(
+    r"""\s*<meta\b[^>]*(?:id="bookai-series"|refines="\#bookai-series"|name="calibre:series(?:_index)?")[^>]*"""
+    r"""(?:/>|>[^<]*</meta>)"""
+)
+
+
+def set_metadata(opf: str, title: str | None, series: tuple[str, str] | None) -> tuple[str, int]:
+    """Titre complet (``dc:title``) et série (EPUB 3 + calibre, lus par Kobo et Livres)."""
+    before = opf
+    if title:
+        opf = re.sub(
+            r"(<dc:title\b[^>]*>)[^<]*(</dc:title>)",
+            lambda m: m.group(1) + escape(title) + m.group(2),
+            opf,
+            count=1,
+        )
+    opf = _SERIES_BLOCK.sub("", opf)
+    if series is not None:
+        name, position = escape(series[0]), escape(series[1])
+        block = (
+            f'\n<meta property="belongs-to-collection" id="bookai-series">{name}</meta>'
+            '\n<meta refines="#bookai-series" property="collection-type">series</meta>'
+            f'\n<meta refines="#bookai-series" property="group-position">{position}</meta>'
+            f'\n<meta name="calibre:series" content="{name}"/>'
+            f'\n<meta name="calibre:series_index" content="{position}"/>\n'
+        )
+        opf = opf.replace("</metadata>", block + "</metadata>", 1)
+    return opf, int(opf != before)
+
+
+def postfix_epub(
+    src: Path, dst: Path, *, title: str | None = None, series: tuple[str, str] | None = None
+) -> dict[str, int]:
+    """Réécrit ``src`` corrigé dans ``dst``. Retourne les compteurs de corrections.
+
+    ``title`` et ``series`` (nom, rang) : métadonnées du livre, sinon celles de tex4ebook.
+    """
+    stats = {"rowlines": 0, "title": 0, "structure": 0, "mathml": 0, "opf": 0, "css": 0, "metadata": 0}
     with zipfile.ZipFile(src) as zin:
         names = set(zin.namelist())
         opf = next(name for name in names if name.endswith(".opf"))
         m = re.search(r"<dc:title[^>]*>([^<]*)</dc:title>", zin.read(opf).decode("utf-8"))
-        title = m.group(1).strip() if m else ""
+        title = title or (m.group(1).strip() if m else "")
         texts = {name: zin.read(name).decode("utf-8") for name in names if name.endswith(".xhtml")}
         ids = {name: set(re.findall(r"""\bid=["']([^"']+)["']""", text)) for name, text in texts.items()}
         with_math = {name for name, text in texts.items() if _HAS_MATH.search(text)}
@@ -218,6 +253,8 @@ def postfix_epub(src: Path, dst: Path) -> dict[str, int]:
                 elif info.filename == opf:
                     text, k = fix_opf(data.decode("utf-8"), posixpath.dirname(opf), with_math)
                     stats["opf"] += k
+                    text, k = set_metadata(text, title, series)
+                    stats["metadata"] += k
                     data = text.encode("utf-8")
                 zout.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
     return stats
@@ -290,7 +327,7 @@ def _fix_file(
     text, k = _fix_mathml_attrs(text)
     stats["mathml"] += k
     if title:
-        text, k = re.subn(r"<title>\s*</title>", f"<title>{escape(title)}</title>", text, count=1)
+        text, k = re.subn(r"<title>\s*(?:Unnamed)?\s*</title>", f"<title>{escape(title)}</title>", text, count=1)
         stats["title"] += k
     text, k = fix_xhtml(text, exists, anchor_ok)
     stats["structure"] += k

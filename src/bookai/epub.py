@@ -208,6 +208,18 @@ def install_build_file(build_dir: Path, main_stem: str) -> Path:
     return target
 
 
+def book_metadata(project_dir: Path, main: Path, title: str | None) -> tuple[str | None, tuple[str, str] | None]:
+    """Titre complet et (série, rang) du livre pour l'OPF ; (title, None) si le book.toml est illisible."""
+    from bookai.config import load_book_toml
+    from bookai.titles import compilation_title, volume_series
+
+    try:
+        cfg = load_book_toml(project_dir / "book.toml")
+    except Exception:  # noqa: BLE001 - métadonnées facultatives : l'EPUB reste produit
+        return title, None
+    return title or compilation_title(project_dir, cfg, main), volume_series(project_dir, cfg, main)
+
+
 def epub_output_path(project_dir: Path, main: Path, tome: str | None = None, title: str | None = None) -> Path:
     return project_dir / "epub" / f"{title or tome or main.stem}.epub"
 
@@ -353,7 +365,8 @@ def export_epub(
 
     target = epub_output_path(project_dir, main, tome, title)
     target.parent.mkdir(parents=True, exist_ok=True)
-    stats = postfix_epub(produced, target)
+    book_title, series = book_metadata(project_dir, main, title)
+    stats = postfix_epub(produced, target, title=book_title, series=series)
     report = run_epubcheck(target, epubcheck_jar) if epubcheck_jar is not None else None
     # tex4ebook sort en code 1 dès qu'une erreur TeX non bloquante survient : l'EPUB
     # existe quand même. Le succès est donc jugé sur la validation quand elle a lieu.

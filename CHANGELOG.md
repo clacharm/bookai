@@ -14,6 +14,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Métadonnées EPUB : titre complet dans l'OPF (les tomes de vhdlia s'appelaient « Unnamed »
+  sur la liseuse) et série avec le rang du tome (`belongs-to-collection` EPUB 3 et
+  `calibre:series`, lus par Kobo et Livres pour ranger les tomes).
 - Titre d'un tome (PDF titré, EPUB, dossier de sortie) : « Titre du tome – Série – Tome N »
   (« La machine mise à nu – L'Informatique : histoire, langages, pratiques – Tome 2 »). La
   série vient de `[library] collection`, sinon du nom du projet s'il est lisible ; elle
