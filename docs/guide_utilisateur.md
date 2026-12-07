@@ -487,6 +487,25 @@ avec rapport. Résultat dans `epub/`. En ligne de commande : `bookai export
 epub [tome]`. Prérequis : tex4ht récent, Java, le JAR EPUBCheck dans
 `_shared/epub/epubcheck/` ou désigné par `BOOKAI_EPUBCHECK_JAR`.
 
+**Fascicule relié (`\includepdf`).** Un volume complet qui assemble des PDF déjà
+compilés n'a pas de texte à convertir. On lui associe une version en texte du
+même contenu (les parties incluses par `\input`), déclarée dans `book.toml` :
+
+```toml
+[latex]
+main = "fascicule_complet.tex"            # PDF : assemblage des PDF
+epub_main = "fascicule_complet_texte.tex" # EPUB : même contenu, en texte
+```
+
+`compile-all --epub`, `bookai export epub` et le bouton EPUB l'utilisent ; sans
+`epub_main`, un assemblage de PDF est compté à part et n'a pas d'EPUB.
+
+**Réglages propres à un livre.** Un fichier `livre-epub.cfg` trouvé à côté du
+document est chargé dans la configuration tex4ebook (sans effet sur le PDF) :
+on y redéfinit pour l'EPUB les macros que tex4ht rend mal, par exemple un bouton
+dessiné en TikZ rendu en texte encadré (`\Css{…}` pour le style). Les fascicules
+BUT partagent `_shared/livre-epub-fascicule.cfg` par un lien symbolique.
+
 ### 6.4 Recueils de documents (supports de cours)
 
 Un projet peut être un ensemble de dizaines de documents autonomes (CM, TD,
@@ -613,6 +632,7 @@ command = "latexmk -pdf -interaction=nonstopmode"
 timeout = 600                   # secondes
 texinputs = []                  # dossiers ajoutés à TEXINPUTS (récursif)
 prebuild = []                   # .tex compilés avant le principal
+epub_main = "…"                 # source en texte de l'EPUB si main assemble des PDF
 
 [git]
 require_clean_before_ai_changes = true
