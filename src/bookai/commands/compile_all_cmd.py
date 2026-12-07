@@ -117,7 +117,7 @@ def _export_one_epub(
     try:
         result = epub.export_epub(
             project.root,
-            main,
+            epub.epub_source(project.root, project.config, main),
             tome=_tome_of(project, main),
             epubcheck_jar=epub.find_epubcheck_for_project(project.root),
             timeout=project.config.latex.timeout,
@@ -208,7 +208,7 @@ def compile_all_cmd(
                 continue
             valid.append(main)
             planned += len(variants)
-            assembly = with_epub and _is_pdf_assembly(main)
+            assembly = with_epub and _is_pdf_assembly(epub.epub_source(project_dir, cfg, main))
             epub_planned += int(with_epub and not assembly)
             assemblies += int(assembly)
             if dry_run:
@@ -259,7 +259,7 @@ def compile_all_cmd(
                             failures.append(target_label)
                             console.print(f"[red]✗ {target_label} (exit={result.return_code})[/red]")
                             console.print(result.log_tail, markup=False)
-                    if with_epub and not _is_pdf_assembly(main):
+                    if with_epub and not _is_pdf_assembly(epub.epub_source(project_dir, cfg, main)):
                         epub_ok += _export_one_epub(project, main, env, output_dir, copied, failures, root)
         except (CompileBusy, LatexCompileError, OSError) as exc:
             failures.append(label)

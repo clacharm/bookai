@@ -28,6 +28,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bookai.config import BookaiConfig
 from bookai.epub_postfix import postfix_epub
 from bookai.errors import LatexCompileError
 
@@ -66,6 +67,8 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 % - xcolor[table] (colortbl) + « \\ » dans un nœud TikZ (align=center) : tex4ht boucle
 %   sur \everycr (TeX capacity exceeded). Un nœud TikZ n'est pas un tableau : on le vide.
 \AddToHook{env/tikzpicture/begin}{\everycr{}}
+% Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
+\InputIfFileExists{livre-epub.cfg}{}{}
 \begin{document}
 \EndPreamble
 """
@@ -206,6 +209,15 @@ def install_build_file(build_dir: Path, main_stem: str) -> Path:
     existing = target.read_text(encoding="utf-8") if target.is_file() else ""
     target.write_text(existing.rstrip("\n") + ("\n" if existing else "") + FAST_LOGCHECK_MK4, encoding="utf-8")
     return target
+
+
+def epub_source(project_dir: Path, cfg: BookaiConfig, main: Path) -> Path:
+    """Fichier à convertir : ``[latex] epub_main`` pour le livre principal s'il existe, sinon ``main``."""
+    if cfg.latex.epub_main and main == project_dir / cfg.latex.main:
+        source = project_dir / cfg.latex.epub_main
+        if source.is_file():
+            return source
+    return main
 
 
 def book_metadata(project_dir: Path, main: Path, title: str | None) -> tuple[str | None, tuple[str, str] | None]:

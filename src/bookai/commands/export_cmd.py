@@ -10,6 +10,7 @@ from rich.console import Console
 from bookai import epub
 from bookai.errors import BookaiError, LatexCompileError
 from bookai.project import BookaiProject
+from bookai.titles import compilation_title
 
 console = Console()
 export_app = typer.Typer(help="Exporter le livre dans un autre format.", no_args_is_help=True)
@@ -40,7 +41,12 @@ def export_epub_cmd(
     console.print(f"[dim]Export EPUB : {main.relative_to(project.root)} (quelques minutes pour un gros livre)[/dim]")
     try:
         result = epub.export_epub(
-            project.root, main, tome=tome, epubcheck_jar=jar, timeout=project.config.latex.timeout
+            project.root,
+            epub.epub_source(project.root, project.config, main),
+            tome=tome,
+            epubcheck_jar=jar,
+            timeout=project.config.latex.timeout,
+            title=compilation_title(project.root, project.config, main),
         )
     except LatexCompileError as exc:
         console.print(f"[red]{exc}[/red]")

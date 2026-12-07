@@ -6,6 +6,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Ajouté
 
+- `[latex] epub_main` (book.toml) : source en texte de l'EPUB quand le document principal
+  assemble des PDF (fascicule complet) ; utilisée par `compile-all --epub`, `bookai export
+  epub` et le bouton EPUB.
+- Réglages EPUB propres à un livre : bookai charge `livre-epub.cfg` (configuration tex4ht)
+  s'il est trouvé, par exemple pour rendre en texte des macros dessinées en TikZ.
 - `bookai compile-all --epub` : exporte aussi l'EPUB de chaque livre et tome (tex4ebook,
   EPUBCheck), après ses PDF. `--sortie DOSSIER` copie tous les PDF et EPUB produits dans un
   seul dossier, nommés d'après le titre de chaque livre (« Titre (2) » si deux titres se

@@ -642,3 +642,25 @@ def test_bare_text_in_math_is_wrapped() -> None:
     assert epub_postfix.wrap_bare_math(f"{m}<mrow>a &lt; 2</mrow></math>")[0] == (
         f"{m}<mrow><mi>a</mi><mo>&lt;</mo><mn>2</mn></mrow></math>"
     )
+
+
+@pytest.mark.unit
+def test_epub_source_prefers_epub_main_for_the_book(tmp_path: Path) -> None:
+    """Fascicule qui assemble des PDF : l'EPUB part d'une source en texte ([latex] epub_main)."""
+    (tmp_path / "book.toml").write_text(
+        '[project]\nname = "x"\n[latex]\nmain = "complet.tex"\nepub_main = "complet_texte.tex"\n', encoding="utf-8"
+    )
+    for name in ("complet.tex", "complet_texte.tex", "cours.tex"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    from bookai.config import load_book_toml
+
+    cfg = load_book_toml(tmp_path / "book.toml")
+    assert epub.epub_source(tmp_path, cfg, tmp_path / "complet.tex") == tmp_path / "complet_texte.tex"
+    assert epub.epub_source(tmp_path, cfg, tmp_path / "cours.tex") == tmp_path / "cours.tex"
+    cfg.latex.epub_main = "absent.tex"
+    assert epub.epub_source(tmp_path, cfg, tmp_path / "complet.tex") == tmp_path / "complet.tex"
+
+
+@pytest.mark.unit
+def test_tex4ebook_cfg_loads_book_epub_settings() -> None:
+    assert "\\InputIfFileExists{livre-epub.cfg}" in epub.TEX4EBOOK_CFG

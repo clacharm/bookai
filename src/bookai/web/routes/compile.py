@@ -87,7 +87,7 @@ def _compile_project(project_dir: Path, slug: str, req: CompileRequest, settings
     if req.variant == "epub":
         return _compile_epub(
             project_dir,
-            main,
+            epub.epub_source(project_dir, cfg, main),
             req.tome,
             settings,
             cfg.latex.timeout,

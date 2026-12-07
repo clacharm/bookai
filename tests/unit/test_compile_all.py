@@ -297,3 +297,28 @@ def test_pdf_assembly_detection(tmp_path: Path) -> None:
     assert _is_pdf_assembly(main)  # courte introduction puis PDF assemblés
     main.write_text("\\section{Résumé}\n\\includepdf{annexe.pdf}\n", encoding="utf-8")
     assert not _is_pdf_assembly(main)  # article avec une seule annexe en PDF
+
+
+def test_epub_uses_epub_main_instead_of_skipping_assembly(books: Path) -> None:
+    solo = books / "Pedagogie/BUT/GEII/solo"
+    (solo / "livre.tex").write_text(
+        "\\documentclass{article}\\begin{document}\\includepdf[pages=-]{cours.pdf}\\end{document}", encoding="utf-8"
+    )
+    (solo / "livre_texte.tex").write_text("\\documentclass{article}\\begin{document}x\\end{document}", encoding="utf-8")
+    toml = (solo / "book.toml").read_text(encoding="utf-8")
+    (solo / "book.toml").write_text(
+        toml.replace("[latex]\n", '[latex]\nepub_main = "livre_texte.tex"\n', 1), encoding="utf-8"
+    )
+    ok = CompileResult(True, 0.1, 0, "")
+    with (
+        patch("bookai.commands.compile_all_cmd.latexmk_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.run_prebuild", return_value=None),
+        patch("bookai.commands.compile_all_cmd.run_latexmk_variant", return_value=ok),
+        patch("bookai.commands.compile_all_cmd.epub.tex4ebook_available", return_value=True),
+        patch("bookai.commands.compile_all_cmd.epub.export_epub", side_effect=_epub_result) as export,
+    ):
+        result = _run(books, "--epub")
+    assert result.exit_code == 0, result.output
+    sources = {call.args[1].name for call in export.call_args_list}
+    assert "livre_texte.tex" in sources
+    assert "3/3 EPUB" in result.output

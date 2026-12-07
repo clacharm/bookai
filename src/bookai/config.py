@@ -67,6 +67,9 @@ class LatexConfig(BaseModel):
     # Fichiers .tex (relatifs au projet) compilés AVANT le main, avec la même commande :
     # un document « complet » qui assemble leurs PDF (\includepdf) en dépend.
     prebuild: list[str] = Field(default_factory=list)
+    # Source de l'EPUB quand le main assemble des PDF (\includepdf) : une version en texte
+    # du même document (ex. fascicule_complet_texte.tex), relative au projet.
+    epub_main: str | None = None
     # Autres versions du document principal (ex. enseignant, avec les corrigés) :
     # ``[[latex.versions]] name = "enseignant", label = "Enseignant",
     # preamble = "\\PassOptionsToPackage{corrections}{livre-fascicule}"``. Chacune
