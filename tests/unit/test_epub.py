@@ -621,3 +621,20 @@ def test_book_metadata_for_a_collection_volume(tmp_path: Path) -> None:
         ("Radio et transmission", "2"),
     )
     assert epub.book_metadata(tmp_path / "absent", main, "Titre") == ("Titre", None)
+
+
+@pytest.mark.unit
+def test_bare_text_in_math_is_wrapped() -> None:
+    """tex4ht laissait du texte nu dans une formule (« <math>32</math> », « <mrow> U = … »)."""
+    m = "<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'>"
+    assert epub_postfix.wrap_bare_math(f"de {m}\n     32</math> bits") == (f"de {m}<mn>32</mn></math> bits", 1)
+    fixed, n = epub_postfix.wrap_bare_math(
+        f"{m}<mrow> U = <mstyle class='text'><mtext>brut</mtext></mstyle>× 5</mrow></math>"
+    )
+    assert n == 2
+    assert "<mi>U</mi><mo>=</mo><mstyle class='text'><mtext>brut</mtext></mstyle><mo>×</mo><mn>5</mn>" in fixed
+    kept = f"{m}<mn>2</mn><mspace width='1em'/></math>"
+    assert epub_postfix.wrap_bare_math(kept) == (kept, 0)
+    assert epub_postfix.wrap_bare_math(f"{m}<mrow>a &lt; 2</mrow></math>")[0] == (
+        f"{m}<mrow><mi>a</mi><mo>&lt;</mo><mn>2</mn></mrow></math>"
+    )

@@ -292,6 +292,48 @@ def fix_opf(text: str, base: str, with_math: set[str]) -> tuple[str, int]:
     return text, n + k
 
 
+_MATH_BLOCK = re.compile(r"<math\b[^>]*>.*?</math>", re.DOTALL)
+_MATH_TOKEN_ELEMENTS = {"mi", "mn", "mo", "mtext", "ms", "annotation", "annotation-xml"}
+_MATH_PIECE = re.compile(r"&#?\w+;|\d+(?:[.,]\d+)?|[^\W\d_]|\S")
+
+
+def _tokenize_math_text(text: str) -> str:
+    """« U = 5 » -> <mi>U</mi><mo>=</mo><mn>5</mn> (nombres, lettres, opérateurs)."""
+    out = []
+    for piece in _MATH_PIECE.findall(text):
+        tag = "mn" if piece[0].isdigit() else "mi" if piece.isalpha() else "mo"
+        out.append(f"<{tag}>{piece}</{tag}>")
+    return "".join(out)
+
+
+def wrap_bare_math(text: str) -> tuple[str, int]:
+    """Texte nu dans une formule (``<math>32</math>``, ``<mrow> U = …``) : refusé par le schéma
+    MathML, enveloppé dans ``<mn>``, ``<mi>`` ou ``<mo>``."""
+    count = 0
+
+    def fix_block(block: re.Match[str]) -> str:
+        nonlocal count
+        parts = re.split(r"(<[^>]+>)", block.group(0))
+        stack: list[str] = []
+        for i, part in enumerate(parts):
+            if part.startswith("<"):
+                name = re.match(r"</?([\w:-]+)", part)
+                if name is None or part.startswith("<!--"):
+                    continue
+                if part.startswith("</"):
+                    if stack:
+                        stack.pop()
+                elif not part.endswith("/>"):
+                    stack.append(name.group(1))
+            elif part.strip() and (not stack or stack[-1] not in _MATH_TOKEN_ELEMENTS):
+                parts[i] = _tokenize_math_text(part)
+                count += 1
+        return "".join(parts)
+
+    fixed = _MATH_BLOCK.sub(fix_block, text)
+    return fixed, count
+
+
 def _fix_mathml_attrs(text: str) -> tuple[str, int]:
     """Retire ``intent`` (MathML 4) et ``stretchy`` hors ``<mo>`` des balises MathML."""
     n = 0
@@ -325,6 +367,8 @@ def _fix_file(
     text, k = re.subn(r""" rowlines=(['"])\1""", "", text)
     stats["rowlines"] += k
     text, k = _fix_mathml_attrs(text)
+    stats["mathml"] += k
+    text, k = wrap_bare_math(text)
     stats["mathml"] += k
     if title:
         text, k = re.subn(r"<title>\s*(?:Unnamed)?\s*</title>", f"<title>{escape(title)}</title>", text, count=1)
