@@ -611,10 +611,12 @@ def test_export_epub_underline_in_caption_with_hyperref(tmp_path: Path) -> None:
     project.mkdir()
     main = project / "livre.tex"
     main.write_text(
-        "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{hyperref}\n\\begin{document}\n"
-        "\\begin{figure}\\centering X\n\\caption{Impédance $\\underline{Z}=R$.}\\label{fig:z}\n"
+        "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[french]{babel}\n\\usepackage{hyperref}\n"
+        "\\begin{document}\n\\begin{figure}\\centering X\n\\caption{Impédance $\\underline{Z}=R$.}\\label{fig:z}\n"
         "\\end{figure}\n\\begin{figure}\\centering Y\n\\caption{Crête $V_{\\max}=17$.}\\label{fig:v}\n"
-        "\\end{figure}\nVoir~\\ref{fig:z}.\n\\end{document}\n",
+        "\\end{figure}\n\\begin{table}Z\\caption{Couleurs (noir, rouge\\dots{} blanc) : code.}\\label{tab:c}\n"
+        "\\end{table}\n"
+        "Voir~\\ref{fig:z}.\n\\end{document}\n",
         encoding="utf-8",
     )
     result = epub.export_epub(project, main, timeout=300)

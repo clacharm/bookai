@@ -93,18 +93,19 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
   \def\pgfsys@text@to@black@hook{\ifx\set@color\bookai@svg@set@color\else
     \let\pgfsys@svg@set@color@orig\set@color\let\pgfsys@svg@reset@color@orig\reset@color
     \let\set@color\bookai@svg@set@color\let\reset@color\bookai@svg@reset@color\fi}\fi}
-\makeatother
-% Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
-\InputIfFileExists{livre-epub.cfg}{}{}
-\begin{document}
 % - Pour \nameref, tex4ht recopie la légende en la développant (\protected@xdef), puis
 %   l'écrit avec l'étiquette : ses macros mathématiques (V_{\max}…) n'y survivent pas
 %   (« Undefined control sequence »). Son crochet CaptionCommandsFix (configuré après
 %   \begin{document}, une fois chargés les .4ht) donne aux légendes un titre vide pour
-%   \nameref ; l'étiquette et \ref restent intacts.
-\makeatletter
+%   \nameref ; l'étiquette et \ref restent intacts. Défini ici : après \begin{document},
+%   babel-french rend « : » actif et le nom « a:newlabel » serait faussé.
 \def\bookai@empty@caption@title#1#2{%
   \expandafter\gdef\expandafter#1\expandafter{\csname a:newlabel\endcsname{}}}
+\makeatother
+% Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
+\InputIfFileExists{livre-epub.cfg}{}{}
+\begin{document}
+\makeatletter
 \Configure{CaptionCommandsFix}{\let\protected@xdef\bookai@empty@caption@title}
 \makeatother
 \EndPreamble
