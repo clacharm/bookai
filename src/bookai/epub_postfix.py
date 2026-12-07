@@ -207,8 +207,8 @@ def set_metadata(opf: str, title: str | None, series: tuple[str, str] | None) ->
             opf,
             count=1,
         )
-    opf = _SERIES_BLOCK.sub("", opf)
-    if series is not None:
+    if series is not None:  # sans série connue, celle déjà posée reste
+        opf = _SERIES_BLOCK.sub("", opf)
         name, position = escape(series[0]), escape(series[1])
         block = (
             f'\n<meta property="belongs-to-collection" id="bookai-series">{name}</meta>'

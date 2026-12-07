@@ -604,6 +604,10 @@ def test_postfix_epub_sets_title_and_series_metadata(tmp_path: Path) -> None:
     assert '<meta name="calibre:series" content="Penser l&#x27;IA en matériel"/>' in opf
     assert '<meta name="calibre:series_index" content="9"/>' in opf
     assert "Unnamed" not in page
+    kept = tmp_path / "kept.epub"
+    postfix_epub(twice, kept)  # post-correction sans série : la série posée reste
+    with zipfile.ZipFile(kept) as z:
+        assert "calibre:series_index" in z.read("OEBPS/content.opf").decode()
 
 
 @pytest.mark.unit
