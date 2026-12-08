@@ -268,6 +268,34 @@ traduits rangés dans `traduction/fr/unites/`. La compilation donne
    « Aller à… » des chapitres et sections. La fiche du projet donne aussi les
    liens « 📄 livre.pdf », « 📄 livre-fr.pdf » et « Comparer ».
 
+**Publication.** Une traduction est un livrable à part entière, publiée sous
+son **titre traduit seul** : `title` et `subtitle` de son entrée
+`[[translations]]` (source unique), sinon le titre lu dans `livre-fr.tex`, que
+la première construction recopie dans `book.toml` pour qu'on le corrige là.
+bookai l'écrit sur la page de garde (`\LivreMakeTitle`, `\title`,
+`\coursnom`). Une traduction garde **la série et le rang de l'original** ;
+`collection` et `volume_word` traduisent le nom de la série et le mot du rang
+(« Compilers and Interpreters – Foundations of Computer Science – Volume 3 »),
+écrits dans `livre-serie-fr.tex` pour la pastille de la page de garde. Le PDF
+est aussi copié sous ce titre publié. `bookai compile-all` (avec `--epub`)
+compile chaque traduction après son original et signale celles qui sont
+incomplètes ; `bookai export epub --lang fr` exporte l'EPUB de la traduction,
+dont l'OPF porte la langue, le titre de l'original (`dc:source`) et la mention
+« Traduction assistée par IA » avec les modèles (rôle `trl`). Dans la
+bibliothèque, la carte de l'original montre une pastille par langue (PDF, sinon
+EPUB ; avancement en pourcentage si la traduction est incomplète), et la
+recherche trouve aussi le titre traduit.
+
+```toml
+[[translations]]
+lang = "en"
+main = "livre-en.tex"
+title = "Compilers and Interpreters"
+subtitle = "From automata to virtual machines"
+collection = "Foundations of Computer Science"   # facultatif : sinon le nom de l'original
+volume_word = "Volume"                           # facultatif : sinon celui de l'original
+```
+
 Compilation du projet (bouton « 🔨 PDF », `bookai compile`) : l'original seul
 par défaut ; cochez « compiler aussi les traductions » (`bookai compile
 --translations`) pour refaire aussi `livre-fr.pdf`. Une ancienne copie séparée
@@ -703,6 +731,14 @@ collection = "Informatique"     # série (§ 6.2)
 volume = 2                      # rang dans la série
 volume_word = "Tome"            # Tome (défaut), Volume, Livre…
 
+[[translations]]                # une par langue, écrite par bookai translate build (§ 2.6)
+lang = "en"
+main = "livre-en.tex"
+title = "…"                     # titre publié de la traduction (sinon lu dans livre-en.tex)
+subtitle = "…"
+collection = "…"                # nom de la série traduit (facultatif)
+volume_word = "Volume"          # mot du rang traduit (facultatif)
+
 [documents]                     # recueils de documents, voir § 6.4
 [tasks]                         # commandes du projet, voir § 6.4
 [meta]                          # métadonnées libres (fascicules)
@@ -724,7 +760,7 @@ bookai init [NOM] [--no-git] [--no-remote] [--force]   créer un projet (dépôt
 bookai status                                état du projet courant
 bookai compile [TOME] [--clean] [--translations]  compiler (latexmk selon book.toml ; + traductions)
 bookai compile-all [--root …] [--variant standard|ereader|both] [--force] [--epub] [--sortie DOSSIER] [--dry-run]
-bookai export epub [TOME]                    EPUB 3 validé → epub/
+bookai export epub [TOME] [--lang LANGUE]    EPUB 3 validé → epub/ (--lang : la traduction)
 bookai correct FICHIER [--providers …] [--picky] [--allow-dirty] [--backup] [--dry-run]
 bookai reformulate FICHIER -p N [--model …]  reformuler un paragraphe
 bookai analyze terminology                   cohérence terminologique

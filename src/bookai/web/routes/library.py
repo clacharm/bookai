@@ -29,6 +29,15 @@ def _get_settings() -> WebSettings:
     return get_settings()
 
 
+class TranslationCard(BaseModel):
+    lang: str
+    title: str
+    pdf: str | None = None
+    epub: str | None = None
+    translated: int = 0
+    total: int = 0
+
+
 class BookCard(BaseModel):
     id: str  # slug, ou « slug#dossier-du-tome » pour un tome d'un projet multi-volume
     slug: str
@@ -45,6 +54,7 @@ class BookCard(BaseModel):
     color: str
     has_cover: bool
     formats: dict[str, str | None]  # pdf | liseuse | epub -> chemin relatif au projet
+    translations: list[TranslationCard] = []  # une pastille par langue
 
 
 class KeywordsRequest(BaseModel):
@@ -83,6 +93,7 @@ def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]
                     color=book.color,
                     has_cover=book.has_cover,
                     formats=book.deliverables.as_dict(),
+                    translations=[TranslationCard.model_validate(t) for t in book.translations],
                 )
             )
     # Les tomes d'une collection se suivent (ordre des tomes) ; un livre isolé se classe par son titre.

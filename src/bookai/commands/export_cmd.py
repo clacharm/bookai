@@ -21,6 +21,9 @@ export_app = typer.Typer(help="Exporter le livre dans un autre format.", no_args
 @export_app.command("epub")
 def export_epub_cmd(
     tome: str = typer.Argument(None, help="Nom du tome (collection multi-volume). Sinon : projet entier."),
+    lang: str | None = typer.Option(
+        None, "--lang", help="Exporter la traduction dans cette langue ([[translations]])."
+    ),
 ) -> None:
     """EPUB 3 via tex4ebook, post-correction et validation EPUBCheck -> epub/<nom>.epub."""
     try:
@@ -35,6 +38,12 @@ def export_epub_cmd(
     main = project.main_tex
     if tome and project.config.structure.mode == "multi-volume":
         main = volume_main(project.root, project.config, tome)
+    if lang:
+        translation = next((t for t in project.config.translations if t.lang == lang), None)
+        if translation is None:
+            console.print(f"[red]Aucune traduction « {lang} » déclarée dans book.toml.[/red]")
+            raise typer.Exit(code=1)
+        main = project.root / translation.main
     if not main.is_file():
         console.print(f"[red]Fichier principal introuvable : {main}[/red]")
         raise typer.Exit(code=1)

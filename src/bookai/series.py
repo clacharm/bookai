@@ -16,7 +16,7 @@ from pathlib import Path
 
 import tomlkit
 
-from bookai.config import BookaiConfig, load_book_toml
+from bookai.config import BookaiConfig, TranslationConfig, load_book_toml
 from bookai.errors import BookaiError
 from bookai.titles import main_text, resolve_title, series_name, volume_number
 
@@ -126,8 +126,27 @@ def write_series_file(project_dir: Path, cfg: BookaiConfig, main: Path) -> Path 
 
     Un ``livre-serie.tex`` sans la marque de bookai (écrit à la main) n'est jamais touché.
     """
-    target = main.parent / SERIES_FILE
-    pos = position(project_dir, cfg, main)
+    return _write_series(main.parent / SERIES_FILE, position(project_dir, cfg, main))
+
+
+def translation_position(project_dir: Path, cfg: BookaiConfig, t: TranslationConfig) -> SeriesPosition | None:
+    """Série de l'original, avec le nom de série et le mot du rang traduits s'ils sont déclarés."""
+    pos = position(project_dir, cfg, project_dir / cfg.latex.main)
+    if pos is None:
+        return None
+    return SeriesPosition(t.collection or pos.series, t.volume_word or pos.word, pos.rank, pos.declared)
+
+
+def translation_series_file(project_dir: Path, t: TranslationConfig) -> Path:
+    return (project_dir / t.main).parent / f"livre-serie-{t.lang}.tex"
+
+
+def write_translation_series_file(project_dir: Path, cfg: BookaiConfig, t: TranslationConfig) -> Path | None:
+    """``livre-serie-<langue>.tex`` de la traduction ``t`` (série traduite), comme ``write_series_file``."""
+    return _write_series(translation_series_file(project_dir, t), translation_position(project_dir, cfg, t))
+
+
+def _write_series(target: Path, pos: SeriesPosition | None) -> Path | None:
     current = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
     ours = current is None or current.startswith(SERIES_FILE_MARKER)
     if pos is None or pos.series is None:

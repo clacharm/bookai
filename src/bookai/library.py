@@ -73,6 +73,34 @@ class LibraryBook:
     volume_label: str | None = None  # « Tome 3 », « Livre 1 »…
     volume_dir: str | None = None  # dossier du tome dans un projet multi-volume
     extra: dict[str, object] = field(default_factory=dict)
+    # Traductions (une pastille par langue sur la carte de l'original)
+    translations: list[dict[str, object]] = field(default_factory=list)
+
+
+def translation_cards(project_dir: Path, cfg: BookaiConfig) -> list[dict[str, object]]:
+    """Langue, titre traduit, PDF et EPUB publiés (chemins relatifs au projet), avancement."""
+    from bookai.compile_runner import title_to_filename
+    from bookai.titles import compilation_title, translation_title
+
+    cards: list[dict[str, object]] = []
+    for t in cfg.translations:
+        main = project_dir / t.main
+        stem = title_to_filename(compilation_title(project_dir, cfg, main) or "")
+        published = main.parent / f"{stem}.pdf" if stem else None
+        compiled = project_dir / t.pdf if t.pdf else main.with_suffix(".pdf")
+        pdf = _first_existing(project_dir, *(p for p in (published, compiled) if p is not None))
+        epub_file = project_dir / "epub" / f"{stem}.epub" if stem else None
+        cards.append(
+            {
+                "lang": t.lang,
+                "title": translation_title(project_dir, cfg, t)[0],
+                "pdf": pdf,
+                "epub": epub_file.relative_to(project_dir).as_posix() if epub_file and epub_file.is_file() else None,
+                "translated": t.translated,
+                "total": t.total,
+            }
+        )
+    return cards
 
 
 def _first_existing(project_dir: Path, *candidates: Path) -> str | None:
@@ -261,6 +289,7 @@ def _book(project_dir: Path, cfg: BookaiConfig, volume_dir: Path | None = None) 
         volume_label=f"{cfg.library.volume_word or 'Tome'} {cfg.library.volume}"
         if cfg.library.volume is not None
         else None,
+        translations=translation_cards(project_dir, cfg) if volume_dir is None else [],
     )
 
 

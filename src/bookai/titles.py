@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from bookai.config import BookaiConfig
+from bookai.config import BookaiConfig, TranslationConfig
 
 _ACCENTS = {
     "'": {"a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú", "E": "É"},
@@ -114,12 +114,45 @@ def resolve_title(project_dir: Path, cfg: BookaiConfig) -> tuple[str, str | None
     return cfg.project.name, cfg.project.subtitle
 
 
+def translation_of(project_dir: Path, cfg: BookaiConfig, main: Path) -> TranslationConfig | None:
+    """Traduction déclarée dont ``main`` est le document principal, sinon None."""
+    return next((t for t in cfg.translations if project_dir / t.main == main), None)
+
+
+_LINE_BREAK = re.compile(r"\\\\(?:\s*\[[^\]]*\])?")
+
+
+def translation_title(project_dir: Path, cfg: BookaiConfig, t: TranslationConfig) -> tuple[str, str | None]:
+    """(titre, sous-titre) d'une traduction : ``[[translations]] title``, sinon lu dans le document
+    traduit (``\\title{Titre\\\\ sous-titre}`` coupé au retour à la ligne), sinon ceux de l'original."""
+    if t.title:
+        return t.title, t.subtitle
+    path = project_dir / t.main
+    text = _strip_comments(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else ""
+    for command, count in (("\\LivreMakeTitle", 2), ("\\VHDLIAMakeTitle", 2), ("\\coursnom", 1), ("\\title", 1)):
+        groups = _groups_after(text, command, count)
+        if not groups:
+            continue
+        raw, sub = groups[0], groups[1] if len(groups) > 1 else None
+        if sub is None and _LINE_BREAK.search(raw):
+            raw, sub = _LINE_BREAK.split(raw, maxsplit=1)
+        title = clean_latex(raw).rstrip(" :")
+        if title:
+            return title, (clean_latex(sub) if sub else None) or None
+    return resolve_title(project_dir, cfg)
+
+
 def compilation_title(project_dir: Path, cfg: BookaiConfig, main: Path) -> str | None:
     """Titre publié du livrable compilé depuis ``main`` : « Titre – Série – Tome N » pour un volume de série."""
     from bookai import series
 
     if cfg.documents is not None:
         return None
+    translation = translation_of(project_dir, cfg, main)
+    if translation is not None:
+        title = translation_title(project_dir, cfg, translation)[0]
+        tpos = series.translation_position(project_dir, cfg, translation)
+        return series.published_title(title, tpos) if tpos is not None else title
     if cfg.structure.mode == "multi-volume":
         title = resolve_title(project_dir, series.volume_cfg(project_dir, cfg, main))[0]
     else:
@@ -160,7 +193,11 @@ def volume_series(project_dir: Path, cfg: BookaiConfig, main: Path) -> tuple[str
     """(série, rang) d'un volume de série, pour les métadonnées EPUB ; None hors série."""
     from bookai import series
 
-    pos = series.position(project_dir, cfg, main)
+    translation = translation_of(project_dir, cfg, main)
+    if translation is not None:
+        pos = series.translation_position(project_dir, cfg, translation)
+    else:
+        pos = series.position(project_dir, cfg, main)
     if pos is None or pos.series is None or not pos.rank.isdigit():
         return None
     return pos.series, pos.rank

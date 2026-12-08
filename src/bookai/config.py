@@ -212,6 +212,12 @@ class TranslationConfig(BaseModel):
     translated: int = 0
     total: int = 0
     untranslated: Literal["couleur", "marge", "aucun"] = "couleur"
+    # Titre publié de la traduction (source unique) ; sinon lu dans le document traduit
+    title: str | None = None
+    subtitle: str | None = None
+    # Série traduite : nom et mot du rang (sinon ceux de l'original)
+    collection: str | None = None
+    volume_word: str | None = None
 
 
 class BookaiConfig(BaseModel):

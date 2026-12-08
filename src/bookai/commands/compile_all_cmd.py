@@ -13,6 +13,7 @@ from rich.console import Console
 from bookai import epub
 from bookai.compile_lock import CompileBusy, compile_slot
 from bookai.compile_runner import latexmk_available, run_latexmk_variant, run_prebuild, title_to_filename
+from bookai.config import TranslationConfig
 from bookai.documents import project_env
 from bookai.errors import BookaiError, LatexCompileError
 from bookai.project import BookaiProject
@@ -123,6 +124,20 @@ def _export_one_epub(
     return 1
 
 
+def _generate_translation(project_dir: Path, t: TranslationConfig, failures: list[str]) -> bool:
+    """Régénère ``livre-<langue>.tex`` depuis les unités traduites (titre, série) ; False si impossible."""
+    from bookai.translation import build as translation_build
+    from bookai.translation.workspace import TranslationError, Workspace
+
+    try:
+        translation_build.generate(Workspace(project_dir, t.lang))
+    except (TranslationError, OSError) as exc:
+        failures.append(f"{project_dir.name} : traduction {t.lang}")
+        console.print(f"[red]✗ traduction {t.lang} : {exc}[/red]")
+        return False
+    return True
+
+
 def compile_all_cmd(
     books_root: Path = typer.Option(Path.home() / "Mes_Livres", "--root", help="Racine des projets bookai."),
     variant: PdfVariant = typer.Option(PdfVariant.standard, "--variant", help="PDF standard, liseuse, ou les deux."),
@@ -183,16 +198,23 @@ def compile_all_cmd(
             failures.append(label)
             console.print(f"[red]✗ {label} : {exc}[/red]")
             continue
+        # Traductions déclarées, après l'original : livre-<langue>.tex est régénéré avant compilation.
+        translated = {project_dir / t.main: t for t in cfg.translations}
+        mains = [*mains, *(m for m in translated if m not in mains)]
         valid: list[Path] = []
         for main in mains:
-            if not main.resolve().is_relative_to(project.root) or not main.is_file():
+            t = translated.get(main)
+            if t is not None and t.total and t.translated < t.total:
+                console.print(f"Note : traduction {t.lang} incomplète ({t.translated}/{t.total})", markup=False)
+            exists = main.is_file() or t is not None
+            if not main.resolve().is_relative_to(project.root) or not exists:
                 relative = main.relative_to(project.root) if main.is_relative_to(project.root) else main
                 failures.append(f"{label} : {relative} introuvable ou hors du projet")
                 console.print(f"[red]✗ Fichier principal introuvable ou hors du projet : {main}[/red]")
                 continue
             valid.append(main)
             planned += len(variants)
-            assembly = with_epub and _is_pdf_assembly(epub.epub_source(project_dir, cfg, main))
+            assembly = with_epub and main.is_file() and _is_pdf_assembly(epub.epub_source(project_dir, cfg, main))
             epub_planned += int(with_epub and not assembly)
             assemblies += int(assembly)
             if dry_run:
@@ -215,6 +237,8 @@ def compile_all_cmd(
                     console.print(prebuild.log_tail, markup=False)
                     continue
                 for main in valid:
+                    if main in translated and not _generate_translation(project_dir, translated[main], failures):
+                        continue
                     prepare_series_file(project_dir, cfg, main)
                     stem = title_to_filename(compilation_title(project_dir, cfg, main) or "") or None
                     for pdf_variant in variants:

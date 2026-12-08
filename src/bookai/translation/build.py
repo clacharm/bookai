@@ -26,6 +26,7 @@ from typing import Any
 import tomlkit
 
 from bookai.epub_import.style import babel_language
+from bookai.titles import _group_at
 from bookai.translation.units import Segment, latex_problems, split
 from bookai.translation.workspace import LANGUAGE_NAMES, TranslationError, Workspace
 
@@ -147,6 +148,49 @@ def _switch_language(text: str, ws: Workspace, warnings: list[str]) -> str:
     return _inject_before_document(text, f"\\AtBeginDocument{{\\selectlanguage{{{new}}}}}\n")
 
 
+_TITLE_COMMANDS = (("\\LivreMakeTitle", 2), ("\\VHDLIAMakeTitle", 2), ("\\coursnom", 1), ("\\title", 1))
+_TEX_SPECIALS = {"&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_"}
+
+
+def _tex(text: str) -> str:
+    return "".join(_TEX_SPECIALS.get(c, c) for c in text)
+
+
+def _group_spans(text: str, start: int, count: int) -> list[tuple[int, int]]:
+    """Positions (début de « { », fin après « } ») de ``count`` groupes consécutifs dès ``start``."""
+    spans: list[tuple[int, int]] = []
+    pos = start
+    for _ in range(count):
+        while pos < len(text) and text[pos] in " \t\r\n":
+            pos += 1
+        got = _group_at(text, pos)
+        if got is None:
+            break
+        spans.append((pos, got[1]))
+        pos = got[1]
+    return spans
+
+
+def apply_title(text: str, title: str, subtitle: str | None) -> str:
+    """Titre (et sous-titre) de la page de garde : ``\\LivreMakeTitle``, ``\\VHDLIAMakeTitle``,
+    ``\\coursnom``, ``\\title`` (« Titre\\\\[0.5em]\\large Sous-titre »), à leur première occurrence."""
+    for command, count in _TITLE_COMMANDS:
+        m = re.search(re.escape(command) + r"(?![A-Za-z])", text)
+        if m is None:
+            continue
+        spans = _group_spans(text, m.end(), count)
+        if not spans:
+            continue
+        values = [_tex(title)]
+        if command == "\\title" and subtitle:
+            values = [f"{_tex(title)}\\\\[0.5em]\\large {_tex(subtitle)}"]
+        if count == 2 and subtitle is not None:
+            values.append(_tex(subtitle))
+        for (a, b), value in reversed(list(zip(spans, values, strict=False))):
+            text = text[:a] + "{" + value + "}" + text[b:]
+    return text
+
+
 def _inject_before_document(text: str, block: str) -> str:
     m = _BEGIN_DOCUMENT.search(text)
     if m is None:
@@ -162,7 +206,11 @@ def old_copy(ws: Workspace) -> Path | None:
 
 def generate(ws: Workspace, untranslated: str | None = None) -> BuildResult:
     """Écrit les sources traduites et ``livre-<langue>.tex`` ; met à jour ``[[translations]]``."""
+    from bookai.config import load_book_toml
+
     mark_kind = _mark_setting(ws, untranslated)
+    cfg = load_book_toml(ws.project / "book.toml")  # relu : titre déclaré depuis
+    entry = next((t for t in cfg.translations if t.lang == ws.lang), None)
     source_name = LANGUAGE_NAMES.get(ws.source_lang, ws.source_lang)
     sources = ws.tex_files()
     if not sources or sources[0] != ws.config.latex.main:
@@ -181,6 +229,13 @@ def generate(ws: Workspace, untranslated: str | None = None) -> BuildResult:
         result.issues += [{"file": rel, "paragraph": n, "reason": reason} for n, reason in found]
         text = _redirect_includes(text, ws, set(sources))
         if rel == ws.config.latex.main:
+            if entry is not None and entry.title:
+                text = apply_title(text, entry.title, entry.subtitle)
+            text = _inject_before_document(
+                text,
+                f"% bookai : série et rang traduits (pastille de la page de titre)\n"
+                f"\\ifdefined\\LivreSerie\\InputIfFileExists{{livre-serie-{ws.lang}.tex}}{{}}{{}}\\fi\n",
+            )
             text = _switch_language(text, ws, result.warnings)
             text = _inject_before_document(
                 text,
@@ -204,6 +259,12 @@ def generate(ws: Workspace, untranslated: str | None = None) -> BuildResult:
     ws.dir.mkdir(parents=True, exist_ok=True)
     stamps_path.write_text(json.dumps(stamps, indent=1, sort_keys=True), encoding="utf-8")
     _record(ws, result, sorted(models), mark_kind)
+    from bookai import series
+
+    cfg = load_book_toml(ws.project / "book.toml")
+    saved = next((t for t in cfg.translations if t.lang == ws.lang), None)
+    if saved is not None:
+        series.write_translation_series_file(ws.project, cfg, saved)
     if result.issues:
         result.warnings.append(
             "Traduction écartée (le LaTeX ne compilerait pas), paragraphe laissé dans la langue d'origine : "
@@ -248,6 +309,14 @@ def _record(ws: Workspace, result: BuildResult, models: list[str], mark_kind: st
     entry["translated"] = result.translated
     entry["total"] = result.translated + result.missing
     entry["untranslated"] = mark_kind
+    if not entry.get("title"):  # titre lu dans le document traduit, déclaré désormais
+        from bookai.config import TranslationConfig
+        from bookai.titles import translation_title
+
+        title, subtitle = translation_title(ws.project, ws.config, TranslationConfig(lang=ws.lang, main=result.main))
+        entry["title"] = title
+        if subtitle:
+            entry["subtitle"] = subtitle
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
 
@@ -255,6 +324,7 @@ def compile_translation(ws: Workspace, result: BuildResult) -> BuildResult:
     """``latexmk`` sur ``livre-<langue>.tex`` avec la commande du projet → ``livre-<langue>.pdf``."""
     from bookai import documents
     from bookai.compile_runner import run_latexmk
+    from bookai.config import load_book_toml
 
     cfg = ws.config
     compiled = run_latexmk(
@@ -264,6 +334,15 @@ def compile_translation(ws: Workspace, result: BuildResult) -> BuildResult:
         env=documents.project_env(ws.project, cfg),
     )
     result.compiled = compiled.success
+    produced = ws.project / result.pdf
+    if produced.is_file():  # copie publiée sous le titre traduit (« Titre – Série – Tome N.pdf »)
+        from bookai.compile_runner import publish_pdf_copy, title_to_filename
+        from bookai.titles import compilation_title
+
+        cfg = load_book_toml(ws.project / "book.toml")
+        stem = title_to_filename(compilation_title(ws.project, cfg, ws.project / result.main) or "")
+        if stem:
+            publish_pdf_copy(produced, produced.with_name(f"{stem}.pdf"))
     result.log_tail = compiled.log_tail
     result.duration_seconds = compiled.duration_seconds
     return result

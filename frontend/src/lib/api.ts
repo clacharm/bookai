@@ -1199,6 +1199,19 @@ export interface BookCard {
   has_cover: boolean;
   /** Chemin relatif au projet du livrable, null s'il n'existe pas */
   formats: Record<BookFormat, string | null>;
+  /** Traductions publiées (une pastille par langue sur la carte) */
+  translations: BookTranslation[];
+}
+
+export interface BookTranslation {
+  lang: string;
+  /** Titre traduit */
+  title: string;
+  pdf: string | null;
+  epub: string | null;
+  /** Paragraphes traduits / total (0 si inconnu) */
+  translated: number;
+  total: number;
 }
 
 export async function fetchLibrary(): Promise<BookCard[]> {

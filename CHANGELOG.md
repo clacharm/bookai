@@ -6,6 +6,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Ajouté
 
+- Traductions publiées (`specification_traductions.md`) : `[[translations]] title`,
+  `subtitle` (titre publié, écrit sur la page de garde ; sinon lu dans `livre-<langue>.tex`
+  et recopié dans book.toml), `collection` et `volume_word` (série traduite, même rang que
+  l'original, `livre-serie-<langue>.tex`). PDF copié sous le titre publié ; `compile-all`
+  compile les traductions après l'original et signale les incomplètes ; `bookai export epub
+  --lang` ; OPF avec langue, `dc:source` (titre de l'original) et traducteur (« Traduction
+  assistée par IA », rôle `trl`). Bibliothèque : pastilles de langue sur la carte de
+  l'original, avancement, recherche par titre traduit.
 - Séries (`specification_series.md`) : une seule notion pour les projets séparés et les
   tomes de projets multi-volume. Rang déclaré dans le book.toml (`[library] volume`, ou
   `volumes = [{ dir, volume, epub_main }]` ; un simple nom de dossier reste lu, rang

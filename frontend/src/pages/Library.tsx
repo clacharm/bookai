@@ -10,11 +10,13 @@ import {
   useSetKeywords,
 } from "../hooks/useLibrary";
 import {
+  fileUrl,
   FORMAT_LABELS,
   KIND_LABELS,
   KINDS,
   readUrl,
   type BookCard,
+  type BookTranslation,
   type BooksStatus,
   type BookFormat,
   type BookKind,
@@ -53,10 +55,53 @@ function matches(book: BookCard, query: string): boolean {
     book.collection ?? "",
     book.volume_label ?? "",
     ...book.keywords,
+    ...(book.translations ?? []).map((t) => t.title),
   ]
     .join(" ")
     .toLocaleLowerCase("fr")
     .includes(q);
+}
+
+/** Pastille d'une traduction : langue, PDF (sinon EPUB) ouvert dans un onglet, avancement si incomplète. */
+function TranslationBadge({
+  slug,
+  translation: t,
+}: {
+  slug: string;
+  translation: BookTranslation;
+}) {
+  const path = t.pdf ?? t.epub;
+  const partial = t.total > 0 && t.translated < t.total;
+  const progress = partial
+    ? ` — traduction incomplète (${Math.round((100 * t.translated) / t.total)} %)`
+    : "";
+  const label = `${t.lang.toUpperCase()}${partial ? ` ${Math.round((100 * t.translated) / t.total)} %` : ""}`;
+  const className = `rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+    partial
+      ? "border-amber-300 bg-amber-50 text-amber-800"
+      : "border-sky-300 bg-sky-50 text-sky-800"
+  }`;
+  if (!path) {
+    return (
+      <span
+        className={`${className} opacity-40`}
+        title={`${t.title} : pas encore compilée${progress}`}
+      >
+        {label}
+      </span>
+    );
+  }
+  return (
+    <a
+      href={fileUrl(slug, path)}
+      target="_blank"
+      rel="noreferrer"
+      title={`${t.title}${progress}`}
+      className={`${className} hover:brightness-95`}
+    >
+      {label}
+    </a>
+  );
 }
 
 function KeywordEditor({
@@ -205,6 +250,9 @@ function BookTile({
           >
             {FORMAT_LABELS[f]}
           </button>
+        ))}
+        {(book.translations ?? []).map((t) => (
+          <TranslationBadge key={t.lang} slug={book.slug} translation={t} />
         ))}
         {!selecting && (
           <SendToBooksButton

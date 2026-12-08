@@ -222,11 +222,17 @@ def set_metadata(opf: str, title: str | None, series: tuple[str, str] | None) ->
 
 
 def postfix_epub(
-    src: Path, dst: Path, *, title: str | None = None, series: tuple[str, str] | None = None
+    src: Path,
+    dst: Path,
+    *,
+    title: str | None = None,
+    series: tuple[str, str] | None = None,
+    translation: tuple[str, str, list[str]] | None = None,
 ) -> dict[str, int]:
     """Réécrit ``src`` corrigé dans ``dst``. Retourne les compteurs de corrections.
 
     ``title`` et ``series`` (nom, rang) : métadonnées du livre, sinon celles de tex4ebook.
+    ``translation`` (langue, titre de l'original, modèles) : métadonnées d'une traduction.
     """
     stats = {"rowlines": 0, "title": 0, "structure": 0, "mathml": 0, "opf": 0, "css": 0, "metadata": 0}
     with zipfile.ZipFile(src) as zin:
@@ -255,9 +261,36 @@ def postfix_epub(
                     stats["opf"] += k
                     text, k = set_metadata(text, title, series)
                     stats["metadata"] += k
+                    if translation is not None:
+                        text, k = set_translation_metadata(text, *translation)
+                        stats["metadata"] += k
                     data = text.encode("utf-8")
                 zout.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
     return stats
+
+
+def set_translation_metadata(opf: str, lang: str, source: str, models: list[str]) -> tuple[str, int]:
+    """Langue de la traduction, titre de l'original (``dc:source``) et traducteur (rôle MARC ``trl``)."""
+    before = opf
+    language = f"<dc:language>{escape(lang)}</dc:language>"
+    if re.search(r"<dc:language\b[^>]*>[^<]*</dc:language>", opf):
+        opf = re.sub(r"<dc:language\b[^>]*>[^<]*</dc:language>", language, opf, count=1)
+    else:
+        opf = opf.replace("</metadata>", language + "\n</metadata>", 1)
+    opf = re.sub(r"\s*<dc:source\b[^>]*>[^<]*</dc:source>", "", opf)
+    opf = re.sub(
+        r"""\s*<(?:dc:contributor|meta)\b[^>]*(?:id="bookai-trl"|refines="\#bookai-trl")[^>]*>[^<]*</(?:dc:contributor|meta)>""",
+        "",
+        opf,
+    )
+    who = "Traduction assistée par IA" + (f" ({', '.join(models)})" if models else "")
+    block = (
+        f"\n<dc:source>{escape(source)}</dc:source>"
+        f'\n<dc:contributor id="bookai-trl">{escape(who)}</dc:contributor>'
+        '\n<meta refines="#bookai-trl" property="role" scheme="marc:relators">trl</meta>'
+    )
+    opf = opf.replace("</metadata>", block + "</metadata>", 1)
+    return opf, int(opf != before)
 
 
 def fix_opf(text: str, base: str, with_math: set[str]) -> tuple[str, int]:
