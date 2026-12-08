@@ -19,6 +19,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : dans un `longtable`, les filets de booktabs (`\toprule`, `\midrule`, `\bottomrule`)
+  et `\addlinespace` faisaient perdre leur numéro de table aux lignes d'en-tête et de pied :
+  leurs identifiants se répétaient d'une table à l'autre (576 erreurs EPUBCheck « Duplicate
+  ID » sur « Informatique quantique »). Ils deviennent `\hline` (ou rien) dans l'EPUB.
 - EPUB : une formule avec indice ou opérateur (`V_{\max}`) dans une légende de figure
   faisait échouer la conversion (tex4ht recopiait la légende pour `\nameref`).
 - EPUB : un « / » dans le titre créait un sous-dossier dans `epub/` ; le nom de fichier est

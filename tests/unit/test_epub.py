@@ -729,6 +729,18 @@ def test_tex4ebook_cfg_loads_book_epub_settings() -> None:
 
 
 @pytest.mark.unit
+def test_tex4ebook_cfg_uses_hline_for_booktabs_rules_in_longtable() -> None:
+    # Les filets de booktabs dans un longtable cassent tex4ht (Misplaced \noalign) : les lignes
+    # d'en-tête et de pied perdent leur numéro de table et leurs identifiants se répètent.
+    # Même panne avec \addlinespace avant un \multicolumn : vidé. \par, lui, ne doit pas être
+    # vidé (tex4ht boucle ensuite sur \clearpage).
+    hook = epub.TEX4EBOOK_CFG.split("\\AddToHook{env/longtable/begin}{", 1)[1].split("}}", 1)[0]
+    assert "\\let\\toprule\\hline\\let\\midrule\\hline\\let\\bottomrule\\hline" in hook
+    assert "\\def\\addlinespace{" in hook
+    assert "\\par" not in hook
+
+
+@pytest.mark.unit
 def test_html_span_inside_math_becomes_mtext() -> None:
     m = "<math display='inline' xmlns='http://www.w3.org/1998/Math/MathML'>"
     fixed, _ = epub_postfix.wrap_bare_math(

@@ -100,6 +100,15 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 \def\bookai@empty@caption@title#1#2{%
   \expandafter\gdef\expandafter#1\expandafter{\csname a:newlabel\endcsname{}}}
 \makeatother
+% - Dans un longtable, les filets de booktabs (\toprule, \midrule, \bottomrule) placés autour
+%   de \endfirsthead, \endhead ou \endfoot donnent « Misplaced \noalign » : les lignes
+%   suivantes perdent leur numéro de table (id « TBL--17- ») et ces identifiants se
+%   répètent d'une table à l'autre (EPUBCheck : Duplicate ID). \hline y fonctionne.
+%   Même panne quand \addlinespace précède un \multicolumn : on le vide. (Une ligne vide
+%   avant un \multicolumn la cause aussi, mais vider \par fait boucler tex4ht : à retirer
+%   de la source.)
+\AddToHook{env/longtable/begin}{%
+  \let\toprule\hline\let\midrule\hline\let\bottomrule\hline\def\addlinespace{}}
 % Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
 \InputIfFileExists{livre-epub.cfg}{}{}
 \begin{document}
