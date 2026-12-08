@@ -17,6 +17,7 @@ from bookai.commands.import_epub_cmd import import_epub_cmd
 from bookai.commands.init_cmd import init
 from bookai.commands.open_pdf_cmd import open_app
 from bookai.commands.reformulate_cmd import reformulate
+from bookai.commands.series_cmd import series_app
 from bookai.commands.serve_cmd import serve
 from bookai.commands.socle_cmd import socle_app
 from bookai.commands.status_cmd import status
@@ -59,6 +60,7 @@ app.add_typer(open_app, name="open")
 app.add_typer(analyze_app, name="analyze")
 app.add_typer(export_app, name="export")
 app.add_typer(socle_app, name="socle")
+app.add_typer(series_app, name="series")
 app.add_typer(translate_app, name="translate")
 
 

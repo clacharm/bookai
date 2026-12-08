@@ -479,6 +479,48 @@ Un projet de type `collection` en mode `multi-volume` a un dossier par tome,
 chacun avec son `.tex` principal ; la fiche du projet liste les tomes et
 chaque tome a sa propre vue.
 
+#### Séries
+
+Une **série** est un nom (`[library] collection`) ; chaque volume y porte un **rang**
+déclaré dans le book.toml. Un projet séparé et un tome de projet multi-volume sont traités
+de la même façon, et une même série peut mêler les deux (« Radio et transmission » : tomes
+1 et 2 dans `radio`, tome 3 dans `capteur_iot`).
+
+```toml
+# projet séparé
+[library]
+collection = "Fondements de l'informatique"
+volume = 3
+volume_word = "Tome"            # facultatif : Tome (défaut), Volume, Livre…
+
+# projet multi-volume
+[structure]
+mode = "multi-volume"
+volumes = [
+  { dir = "tome-1-but2", volume = 1, epub_main = "livre_texte.tex" },
+  { dir = "tome-2-but3", volume = 2 },
+]
+```
+
+- **Titre publié** (PDF, EPUB, bibliothèque) : « Titre du volume – Série – Tome N »
+  (« Compiler et interpréter – Fondements de l'informatique – Tome 3 »). La série n'est pas
+  répétée si le titre la contient déjà ; le titre du volume, dans le `.tex`, ne doit porter
+  ni la série ni le rang.
+- **EPUB** : série et rang dans l'OPF (`belongs-to-collection`, `calibre:series`).
+  `epub_main` d'un tome : source en texte de son EPUB (relative à son dossier) quand son
+  `livre.tex` assemble des PDF.
+- **Page de garde** : avant chaque compilation, bookai écrit à côté du `.tex` principal du
+  volume un fichier `livre-serie.tex` (`\LivreSerie{série}{mot}{rang}`), lu par
+  `livre-commun.sty` et `livre-fascicule.sty` (nom de la série et pastille « Tome N »). Il
+  ne le réécrit que s'il change et le retire si le livre quitte la série ; un fichier écrit
+  à la main (sans la ligne « Généré par bookai ») n'est jamais touché. À versionner : une
+  compilation sans bookai donne la même page.
+- `bookai series check` : rangs en double (erreur), rangs absents ou manquants, mots de
+  rang différents dans une série.
+- `bookai series migrate [--dry-run]` : écrit le rang deviné (titre, puis nom de dossier)
+  des tomes encore déclarés par leur seul nom (`volumes = ["tome-1", …]`, encore lu) et
+  signale les titres qui portent la série, le rang ou « Volume complet ».
+
 ### 6.3 EPUB
 
 **📖 EPUB 3** (livre entier ou tome) : tex4ebook avec MathML et figures TikZ
@@ -620,7 +662,7 @@ author = "…"                    # optionnels : author, subtitle, year, license
 
 [structure]
 mode = "mono-volume"            # mono-volume | multi-volume
-volumes = ["tome1", "tome2"]    # dossiers des tomes (multi-volume)
+volumes = [{ dir = "tome1", volume = 1 }, { dir = "tome2", volume = 2, epub_main = "livre_texte.tex" }]
 
 [formats]
 primary = "latex"               # latex | markdown
@@ -657,8 +699,9 @@ kind = "livre"                  # livre | fascicule | article | autre
 keywords = ["réseaux", "sécurité"]
 cover = "figures/couverture.png" # sinon figures/couverture.* puis page 1 du PDF
 color = "#1F4E79"               # tranche ; sinon colPrincipal de livre-couleur.sty
-collection = "Informatique"
-volume = 2
+collection = "Informatique"     # série (§ 6.2)
+volume = 2                      # rang dans la série
+volume_word = "Tome"            # Tome (défaut), Volume, Livre…
 
 [documents]                     # recueils de documents, voir § 6.4
 [tasks]                         # commandes du projet, voir § 6.4
@@ -691,6 +734,7 @@ bookai snapshot "message"                    commit de tout l'état
 bookai check-clean                           échoue si le dépôt n'est pas propre
 bookai sync-config [-o latex-correct.toml]   dériver latex-correct.toml
 bookai socle status | inventaire | update | pull | nouveaux [--cloner]
+bookai series check | migrate [--dry-run] [--root …]   séries : cohérence des rangs, migration
 bookai import-epub LIVRE.epub [--dest …] [--slug …] [--root …] [--no-git] [--compile]
 bookai translate status|estimate|run|build [-p PROJET] [--to fr] [--profile ID] [--model ID] [--fallback ID]
                  [-f FICHIER.tex] [--max-usd 1] [--yes] [--no-compile] [--marque couleur|marge|aucun]

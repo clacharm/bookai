@@ -6,6 +6,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Ajouté
 
+- Séries (`specification_series.md`) : une seule notion pour les projets séparés et les
+  tomes de projets multi-volume. Rang déclaré dans le book.toml (`[library] volume`, ou
+  `volumes = [{ dir, volume, epub_main }]` ; un simple nom de dossier reste lu, rang
+  deviné) et mot du rang (`[library] volume_word`). Tout volume de série est publié sous
+  « Titre – Série – Tome N » avec la série dans l'OPF de l'EPUB, projets séparés compris.
+  `livre-serie.tex` (`\LivreSerie`) écrit avant chaque compilation pour la page de garde.
+  `epub_main` par tome. Bibliothèque triée par rang déclaré. `bookai series check`
+  (rangs en double, manquants, mots différents) et `bookai series migrate [--dry-run]`.
 - `[latex] epub_main` (book.toml) : source en texte de l'EPUB quand le document principal
   assemble des PDF (fascicule complet) ; utilisée par `compile-all --epub`, `bookai export
   epub` et le bouton EPUB.

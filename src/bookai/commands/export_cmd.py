@@ -10,6 +10,7 @@ from rich.console import Console
 from bookai import epub
 from bookai.errors import BookaiError, LatexCompileError
 from bookai.project import BookaiProject
+from bookai.series import prepare_series_file
 from bookai.titles import compilation_title
 
 console = Console()
@@ -37,6 +38,7 @@ def export_epub_cmd(
         console.print(f"[red]Fichier principal introuvable : {main}[/red]")
         raise typer.Exit(code=1)
 
+    prepare_series_file(project.root, project.config, main)
     jar = epub.find_epubcheck_for_project(project.root)
     console.print(f"[dim]Export EPUB : {main.relative_to(project.root)} (quelques minutes pour un gros livre)[/dim]")
     try:

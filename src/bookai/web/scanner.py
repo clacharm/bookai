@@ -165,7 +165,7 @@ def get_project_detail(books_root: Path, slug: str) -> ProjectDetail | None:
     cfg = load_book_toml(project_dir / "book.toml")
     # Volumes
     volumes: list[VolumeInfo] = []
-    for vol_name in cfg.structure.volumes:
+    for vol_name in cfg.structure.volume_dirs:
         vol_path = project_dir / vol_name
         if vol_path.is_dir():
             n_v_tex = sum(1 for _ in vol_path.rglob("*.tex"))

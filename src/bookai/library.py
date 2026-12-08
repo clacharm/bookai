@@ -258,7 +258,9 @@ def _book(project_dir: Path, cfg: BookaiConfig, volume_dir: Path | None = None) 
         has_cover=has_cover,
         collection=cfg.library.collection,
         volume=cfg.library.volume,
-        volume_label=f"Tome {cfg.library.volume}" if cfg.library.volume is not None else None,
+        volume_label=f"{cfg.library.volume_word or 'Tome'} {cfg.library.volume}"
+        if cfg.library.volume is not None
+        else None,
     )
 
 
@@ -280,7 +282,7 @@ def volume_label(volume_dir_name: str) -> tuple[str, int] | None:
 
 def volume_cfg(cfg: BookaiConfig, project_dir: Path, volume: str) -> tuple[BookaiConfig, Path] | None:
     """Config du tome ``volume`` (dossier) avec son .tex principal, ou None s'il n'en a pas."""
-    if volume not in cfg.structure.volumes:  # jamais un chemin arbitraire venu de l'URL
+    if volume not in cfg.structure.volume_dirs:  # jamais un chemin arbitraire venu de l'URL
         return None
     for name in ("livre.tex", "main.tex"):
         if (project_dir / volume / name).is_file():
@@ -299,24 +301,29 @@ def describe_all(project_dir: Path) -> list[LibraryBook]:
     if not (cfg.structure.mode == "multi-volume" and cfg.structure.volumes):
         return [_book(project_dir, cfg)]
     books: list[LibraryBook] = []
-    for position, volume in enumerate(cfg.structure.volumes, start=1):
+    for position, volume in enumerate(cfg.structure.volume_dirs, start=1):
         found = volume_cfg(cfg, project_dir, volume)
         if found is None:
             continue
         vcfg, vdir = found
         book = _book(project_dir, vcfg, vdir)
-        label = volume_label(volume)
         book.collection = cfg.library.collection or cfg.project.name
-        book.volume_label, number = label if label else (f"Tome {position}", position)
-        # « livre-N » (grandes parties) avant « tome-N » (détail) ; sinon rang numérique
-        book.volume = number + (1000 if label and label[0].startswith("Tome") and _has_livre(cfg) else 0)
+        entry = cfg.structure.volume(volume)
+        if entry is not None and entry.volume is not None:  # rang déclaré
+            book.volume_label = f"{cfg.library.volume_word or 'Tome'} {entry.volume}"
+            book.volume = entry.volume
+        else:  # ancienne déclaration : rang deviné du nom de dossier
+            label = volume_label(volume)
+            book.volume_label, number = label if label else (f"Tome {position}", position)
+            # « livre-N » (grandes parties) avant « tome-N » (détail) ; sinon rang numérique
+            book.volume = number + (1000 if label and label[0].startswith("Tome") and _has_livre(cfg) else 0)
         book.volume_dir = volume
         books.append(book)
     return books or [_book(project_dir, cfg)]
 
 
 def _has_livre(cfg: BookaiConfig) -> bool:
-    return any(v.lower().startswith("livre") for v in cfg.structure.volumes)
+    return any(v.lower().startswith("livre") for v in cfg.structure.volume_dirs)
 
 
 def set_keywords(project_dir: Path, keywords: list[str]) -> list[str]:

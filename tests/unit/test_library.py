@@ -233,6 +233,20 @@ def test_multi_volume_gives_one_card_per_volume(multi: Path) -> None:
 
 
 @pytest.mark.unit
+def test_declared_ranks_and_word_order_the_volumes(multi: Path) -> None:
+    toml = multi / "coll" / "book.toml"
+    toml.write_text(
+        MULTI.replace(
+            'volumes = ["tome-2-b", "tome-1-a", "annexes"]',
+            'volumes = [{ dir = "tome-2-b", volume = 1 }, { dir = "tome-1-a", volume = 2 }]',
+        ).replace('collection = "Ma collection"', 'collection = "Ma collection"\nvolume_word = "Livre"'),
+        encoding="utf-8",
+    )
+    cards = _client(multi).get("/api/library").json()
+    assert [(c["id"], c["volume_label"]) for c in cards] == [("coll#tome-2-b", "Livre 1"), ("coll#tome-1-a", "Livre 2")]
+
+
+@pytest.mark.unit
 def test_volume_cover_rejects_unknown_volume(multi: Path) -> None:
     c = _client(multi)
     assert c.get("/api/library/coll/cover", params={"volume": "../coll"}).status_code == 404

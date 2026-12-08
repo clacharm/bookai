@@ -88,7 +88,7 @@ def status() -> None:
         vol_table.add_column("Volume", style="cyan")
         vol_table.add_column("Fichiers .tex", justify="right", style="yellow")
         vol_table.add_column("Présent ?", justify="center")
-        for vol in cfg.structure.volumes:
+        for vol in cfg.structure.volume_dirs:
             vol_path = cwd / vol
             if vol_path.is_dir():
                 n_tex = len(list(vol_path.rglob("*.tex")))

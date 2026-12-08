@@ -31,6 +31,7 @@ from bookai.compile_lock import CompileBusy, try_acquire
 from bookai.compile_runner import publish_pdf_copy, title_to_filename
 from bookai.config import load_book_toml
 from bookai.documents import project_env
+from bookai.series import prepare_series_file
 from bookai.titles import compilation_title
 from bookai.web.scanner import resolve_project_dir
 from bookai.web.settings import WebSettings
@@ -84,6 +85,7 @@ async def compile_stream_ws(
         await websocket.close()
         return
     try:
+        prepare_series_file(project_dir, cfg, main)
         parts = cfg.latex.command.split() + [main.name]
         workdir = main.parent
         await websocket.send_json(

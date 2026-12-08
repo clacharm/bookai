@@ -115,16 +115,17 @@ def resolve_title(project_dir: Path, cfg: BookaiConfig) -> tuple[str, str | None
 
 
 def compilation_title(project_dir: Path, cfg: BookaiConfig, main: Path) -> str | None:
-    """Titre du livrable compilé, propre au tome pour une collection."""
+    """Titre publié du livrable compilé depuis ``main`` : « Titre – Série – Tome N » pour un volume de série."""
+    from bookai import series
+
     if cfg.documents is not None:
         return None
     if cfg.structure.mode == "multi-volume":
-        cfg = cfg.model_copy(deep=True)
-        cfg.latex.main = main.relative_to(project_dir).as_posix()
-        cfg.library.title = None
-        title, subtitle = resolve_title(project_dir, cfg)
-        return _volume_title(title, subtitle, main_text(project_dir, cfg), main.parent.name, series_name(cfg))
-    return resolve_title(project_dir, cfg)[0]
+        title = resolve_title(project_dir, series.volume_cfg(project_dir, cfg, main))[0]
+    else:
+        title = resolve_title(project_dir, cfg)[0]
+    pos = series.position(project_dir, cfg, main)
+    return series.published_title(title, pos) if pos is not None else title
 
 
 _VOLUME_WORD = r"(Tome|Volume|Livre)\s+(\d+|[IVXLC]+)\b"
@@ -141,11 +142,7 @@ def series_name(cfg: BookaiConfig) -> str | None:
     return None if not name or re.fullmatch(r"[A-Za-z0-9_\-]+", name) else name
 
 
-def _squash(text: str) -> str:
-    return "".join(ch for ch in text.casefold() if ch.isalnum())
-
-
-def _volume_number(title: str, subtitle: str | None, tex: str, directory: str) -> tuple[str, str] | None:
+def volume_number(title: str, subtitle: str | None, tex: str, directory: str) -> tuple[str, str] | None:
     """(« Tome », « 2 ») : dans le titre, sinon le sous-titre, sinon ``\\title``, sinon le dossier."""
     found = _VOLUME_ANYWHERE.search(title) or _VOLUME_AT_START.match(subtitle or "")
     if found is None:
@@ -159,30 +156,11 @@ def _volume_number(title: str, subtitle: str | None, tex: str, directory: str) -
     return folder.group(1).capitalize(), str(int(folder.group(2)))
 
 
-def _volume_title(title: str, subtitle: str | None, tex: str, directory: str, series: str | None) -> str:
-    """« Titre du tome – Série – Tome N » (« Langage algorithmique – Tome 2 » si titre = série).
-
-    Un titre qui porte déjà un numéro (« Livre 1 : … ») reste tel quel.
-    """
-    number = _volume_number(title, subtitle, tex, directory)
-    if number is None or _VOLUME_ANYWHERE.search(title):
-        return title
-    parts = [title]
-    if series and _squash(series) not in _squash(title):
-        parts.append(series)
-    return " – ".join([*parts, " ".join(number)])
-
-
 def volume_series(project_dir: Path, cfg: BookaiConfig, main: Path) -> tuple[str, str] | None:
-    """(série, rang) d'un tome de collection, pour les métadonnées EPUB ; None hors collection."""
-    if cfg.structure.mode != "multi-volume" or main.parent == project_dir:
+    """(série, rang) d'un volume de série, pour les métadonnées EPUB ; None hors série."""
+    from bookai import series
+
+    pos = series.position(project_dir, cfg, main)
+    if pos is None or pos.series is None or not pos.rank.isdigit():
         return None
-    series = series_name(cfg)
-    if series is None:
-        return None
-    vcfg = cfg.model_copy(deep=True)
-    vcfg.latex.main = main.relative_to(project_dir).as_posix()
-    vcfg.library.title = None
-    title, subtitle = resolve_title(project_dir, vcfg)
-    number = _volume_number(title, subtitle, main_text(project_dir, vcfg), main.parent.name)
-    return (series, number[1]) if number is not None and number[1].isdigit() else None
+    return pos.series, pos.rank

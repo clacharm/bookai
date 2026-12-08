@@ -16,6 +16,7 @@ from bookai.compile_lock import CompileBusy, compile_slot
 from bookai.compile_runner import latexmk_available, run_latexmk_variant, run_prebuild, title_to_filename
 from bookai.config import BookaiConfig, load_book_toml
 from bookai.errors import LatexCompileError
+from bookai.series import prepare_series_file
 from bookai.titles import compilation_title
 from bookai.web.models import (
     CompileChapterRequest,
@@ -82,6 +83,7 @@ def _compile_project(project_dir: Path, slug: str, req: CompileRequest, settings
     if not main.is_file():
         raise HTTPException(status_code=400, detail=f"Main introuvable : {main}")
 
+    prepare_series_file(project_dir, cfg, main)
     # Chaque tome utilise son propre titre ; les recueils gardent leurs noms de documents.
     title_stem = title_to_filename(compilation_title(project_dir, cfg, main) or "") or None
     if req.variant == "epub":

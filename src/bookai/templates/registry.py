@@ -187,7 +187,7 @@ def _common_files(
     """Cree book.toml, .gitignore et README a la racine du projet."""
     volumes_toml = ""
     if volumes:
-        vols = ", ".join(f'"{v}"' for v in volumes)
+        vols = ", ".join(f'{{ dir = "{v}", volume = {i} }}' for i, v in enumerate(volumes, start=1))
         volumes_toml = f"volumes = [{vols}]\n"
 
     book_toml_content = f"""[project]

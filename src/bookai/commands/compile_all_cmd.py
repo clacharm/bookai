@@ -16,6 +16,7 @@ from bookai.compile_runner import latexmk_available, run_latexmk_variant, run_pr
 from bookai.documents import project_env
 from bookai.errors import BookaiError, LatexCompileError
 from bookai.project import BookaiProject
+from bookai.series import prepare_series_file, volume_main
 from bookai.titles import compilation_title
 from bookai.web.scanner import find_project_dirs
 
@@ -33,24 +34,7 @@ def _project_mains(project: BookaiProject) -> list[Path]:
     cfg = project.config
     if cfg.structure.mode != "multi-volume" or not cfg.structure.volumes:
         return [project.main_tex]
-    mains: list[Path] = []
-    for volume in cfg.structure.volumes:
-        directory = project.root / volume
-        expected = directory / Path(cfg.latex.main).name
-        candidates = [expected, directory / "livre.tex", directory / "main.tex"]
-        main = next((p for p in candidates if p.is_file()), None)
-        if main is None and directory.resolve().is_relative_to(project.root):
-            standalone = [
-                p
-                for p in sorted(directory.glob("*.tex"))
-                if not p.name.startswith("__")
-                and p.is_file()
-                and p.resolve().is_relative_to(project.root)
-                and re.search(r"(?m)^\s*\\documentclass\b", p.read_text(encoding="utf-8", errors="replace"))
-            ]
-            if len(standalone) == 1:
-                main = standalone[0]
-        mains.append(main or expected)
+    mains = [volume_main(project.root, cfg, volume) for volume in cfg.structure.volume_dirs]
     # Certaines collections ont aussi un livre complet à la racine.
     if project.main_tex.parent == project.root and project.main_tex not in mains:
         mains.insert(0, project.main_tex)
@@ -231,6 +215,7 @@ def compile_all_cmd(
                     console.print(prebuild.log_tail, markup=False)
                     continue
                 for main in valid:
+                    prepare_series_file(project_dir, cfg, main)
                     stem = title_to_filename(compilation_title(project_dir, cfg, main) or "") or None
                     for pdf_variant in variants:
                         target_label = f"{main.relative_to(root)} ({pdf_variant})"

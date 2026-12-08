@@ -21,9 +21,47 @@ class ProjectMeta(BaseModel):
     year: int | None = None
 
 
+class VolumeConfig(BaseModel):
+    """Tome d'un projet multi-volume : ``{ dir = "tome-1", volume = 1, epub_main = "livre_texte.tex" }``.
+
+    ``volume`` : rang du tome dans sa série (None : ancienne déclaration par simple nom de
+    dossier, rang encore deviné). ``epub_main`` : source en texte de l'EPUB du tome, relative
+    à son dossier, quand son document principal assemble des PDF.
+    """
+
+    dir: str
+    volume: int | None = Field(default=None, ge=0)
+    epub_main: str | None = None
+
+    @field_validator("dir", "epub_main")
+    @classmethod
+    def _relative(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = Path(value).parts
+        if not value.strip() or Path(value).is_absolute() or ".." in parts:
+            raise ValueError(f"chemin relatif attendu : {value!r}")
+        return value
+
+
 class StructureConfig(BaseModel):
     mode: Literal["mono-volume", "multi-volume"] = "mono-volume"
-    volumes: list[str] = Field(default_factory=list)
+    # Tomes : tables { dir, volume, epub_main } ; un simple nom de dossier reste lu (transition).
+    volumes: list[VolumeConfig] = Field(default_factory=list)
+
+    @field_validator("volumes", mode="before")
+    @classmethod
+    def _legacy_names(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return [{"dir": v} if isinstance(v, str) else v for v in value]
+        return value
+
+    @property
+    def volume_dirs(self) -> list[str]:
+        return [v.dir for v in self.volumes]
+
+    def volume(self, directory: str) -> VolumeConfig | None:
+        return next((v for v in self.volumes if v.dir == directory), None)
 
 
 class FormatsConfig(BaseModel):
@@ -112,7 +150,14 @@ class LibraryConfig(BaseModel):
     kind: Literal["livre", "fascicule", "article", "autre"] | None = None
     # Collection (série de tomes) et rang du livre dans cette collection
     collection: str | None = None
-    volume: int | None = None
+    volume: int | None = Field(default=None, ge=0)
+    # Mot du rang (« Tome » par défaut, « Volume », « Livre »…)
+    volume_word: str | None = None
+
+    @field_validator("volume_word")
+    @classmethod
+    def _word(cls, value: str | None) -> str | None:
+        return " ".join(value.split()) or None if value is not None else None
 
     @field_validator("keywords")
     @classmethod

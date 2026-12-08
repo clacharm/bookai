@@ -257,12 +257,19 @@ def install_build_file(build_dir: Path, main_stem: str) -> Path:
 
 
 def epub_source(project_dir: Path, cfg: BookaiConfig, main: Path) -> Path:
-    """Fichier à convertir : ``[latex] epub_main`` pour le livre principal s'il existe, sinon ``main``."""
-    if cfg.latex.epub_main and main == project_dir / cfg.latex.main:
+    """Fichier à convertir, s'il existe : ``epub_main`` du tome (relatif à son dossier) pour un
+    tome, ``[latex] epub_main`` pour le livre principal ; sinon ``main``."""
+    source: Path | None = None
+    if cfg.structure.mode == "multi-volume" and main.parent != project_dir:
+        try:
+            entry = cfg.structure.volume(main.parent.relative_to(project_dir).as_posix())
+        except ValueError:
+            entry = None
+        if entry is not None and entry.epub_main:
+            source = main.parent / entry.epub_main
+    if source is None and cfg.latex.epub_main and main == project_dir / cfg.latex.main:
         source = project_dir / cfg.latex.epub_main
-        if source.is_file():
-            return source
-    return main
+    return source if source is not None and source.is_file() else main
 
 
 def book_metadata(project_dir: Path, main: Path, title: str | None) -> tuple[str | None, tuple[str, str] | None]:

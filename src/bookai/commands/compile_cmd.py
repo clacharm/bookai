@@ -11,6 +11,7 @@ from bookai.compile_runner import CompileResult, latexmk_available, run_latexmk_
 from bookai.documents import project_env
 from bookai.errors import BookaiError, LatexCompileError
 from bookai.project import BookaiProject
+from bookai.series import prepare_series_file
 from bookai.titles import compilation_title
 
 console = Console()
@@ -64,6 +65,7 @@ def compile_cmd(
         if failed is not None:
             console.print(f"[red]Compilation préalable échouée.[/red]\n{failed.log_tail}")
             raise typer.Exit(code=2)
+        prepare_series_file(project.root, project.config, main)
         stem = title_to_filename(compilation_title(project.root, project.config, main) or "")
         known = [v.name for v in project.config.latex.versions]
         if version == "toutes":
