@@ -109,6 +109,14 @@ TEX4EBOOK_CFG = r"""\Preamble{xhtml,mathml,mathmlxmlns}
 %   de la source.)
 \AddToHook{env/longtable/begin}{%
   \let\toprule\hline\let\midrule\hline\let\bottomrule\hline\def\addlinespace{}}
+% - braket : \bra, \ket et \braket passent par \mathinner, où tex4ht ne sait pas accrocher
+%   un indice (\bra{k}_B) : <msub> vide, formule laissée ouverte, et le XHTML de tout le
+%   chapitre devient invalide (des « /mo> » apparaissent même plus haut). Groupes ordinaires
+%   à la place, même rendu.
+\IfPackageLoadedTF{braket}{%
+  \renewcommand\bra[1]{{\langle #1|}}%
+  \renewcommand\ket[1]{{|#1\rangle}}%
+  \renewcommand\braket[1]{{\langle #1\rangle}}}{}
 % Réglages EPUB propres au livre (macros dessinées en TikZ rendues en texte, CSS…).
 \InputIfFileExists{livre-epub.cfg}{}{}
 \begin{document}

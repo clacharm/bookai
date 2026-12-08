@@ -40,6 +40,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB : `\bra`, `\ket`, `\braket` (paquet braket) rendus en groupes ordinaires pour tex4ht.
+  Un indice sur un `\mathinner` (`\bra{k}_B`) laissait la formule MathML ouverte et rendait
+  invalide tout le chapitre (« /mo> » jusque dans des formules antérieures).
 - Traduction : un paragraphe qui ouvre un groupe refermé dans un autre (`{\def\LTcaptype{none}`
   avant un longtable) n'est plus écarté pour « accolades déséquilibrées » : la traduction doit
   garder l'équilibre du source. Les fichiers générés par bookai (`livre-serie*.tex`) ne sont

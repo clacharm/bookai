@@ -783,3 +783,13 @@ def test_html_span_inside_math_becomes_mtext() -> None:
     assert fixed == f"{m}<mrow><mi>x</mi><mtext>brut</mtext><mtext>OK</mtext></mrow></math>"
     fixed, _ = epub_postfix.wrap_bare_math(f"{m}<mrow><span class='x'><mi>a</mi> = </span></mrow></math>")
     assert fixed == f"{m}<mrow><mi>a</mi><mo>=</mo></mrow></math>"
+
+
+@pytest.mark.unit
+def test_tex4ebook_cfg_replaces_braket_mathinner() -> None:
+    # \bra{k}_B : tex4ht ne sait pas indicer un \mathinner (msub vide, formule ouverte)
+    cfg = epub.TEX4EBOOK_CFG
+    assert "\\IfPackageLoadedTF{braket}" in cfg
+    assert "\\renewcommand\\bra[1]{{\\langle #1|}}" in cfg
+    # avant les réglages propres au livre, qui peuvent encore les redéfinir
+    assert cfg.index("IfPackageLoadedTF{braket}") < cfg.index("livre-epub.cfg}")
