@@ -88,6 +88,16 @@ class Glossary:
         return "\n".join(lines)
 
 
+def _generated_by_bookai(path: Path) -> bool:
+    from bookai.series import SERIES_FILE_MARKER
+
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            return f.read(len(SERIES_FILE_MARKER)) == SERIES_FILE_MARKER
+    except OSError:
+        return False
+
+
 class Workspace:
     def __init__(self, project: Path, lang: str) -> None:
         if not LANG_RE.match(lang):
@@ -122,6 +132,8 @@ class Workspace:
                 continue
             if path.parent == (self.project / main).parent and generated.match(path.name):
                 continue  # livre-fr.tex : document principal d'une traduction, produit par bookai
+            if _generated_by_bookai(path):
+                continue  # livre-serie.tex, livre-serie-fr.tex : écrits depuis book.toml
             ordered.append(rel)
         return ordered
 

@@ -339,20 +339,26 @@ def fix_pasted(latex: str) -> str:
     return _latex_spaces(_decode_entities(latex))
 
 
-def latex_problems(latex: str, source: str) -> list[str]:
-    """Ce qui casserait la compilation dans une traduction de ``source`` : accolades déséquilibrées, ``%``
-    nu ajouté (il met la suite de la ligne en commentaire, accolade fermante comprise)."""
-    problems: list[str] = []
-    depth = 0
-    for m in re.finditer(r"\\.|[{}]", latex, re.DOTALL):
+def _brace_balance(text: str) -> tuple[int, int]:
+    """(profondeur finale, profondeur minimale) des accolades, hors ``\\{`` (un ``%`` nu est contrôlé à part)."""
+    depth = lowest = 0
+    for m in re.finditer(r"\\.|[{}]", text, re.DOTALL):
         token = m.group(0)
         if token == "{":
             depth += 1
         elif token == "}":
             depth -= 1
-            if depth < 0:
-                break
-    if depth != 0:
+            lowest = min(lowest, depth)
+    return depth, lowest
+
+
+def latex_problems(latex: str, source: str) -> list[str]:
+    """Ce qui casserait la compilation dans une traduction de ``source`` : accolades déséquilibrées, ``%``
+    nu ajouté (il met la suite de la ligne en commentaire, accolade fermante comprise)."""
+    problems: list[str] = []
+    # Un paragraphe peut ouvrir un groupe refermé dans un autre (``{\\def\\LTcaptype{none}`` avant un
+    # longtable) : la traduction doit garder l'équilibre du source, pas forcément être équilibrée.
+    if _brace_balance(latex) != _brace_balance(source):
         problems.append("accolades déséquilibrées")
     if len(_UNESCAPED_PERCENT.findall(latex)) > len(_UNESCAPED_PERCENT.findall(source)):
         problems.append("caractère % non protégé (il masque la suite de la ligne) : écrire \\%")

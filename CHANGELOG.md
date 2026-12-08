@@ -40,6 +40,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Traduction : un paragraphe qui ouvre un groupe refermé dans un autre (`{\def\LTcaptype{none}`
+  avant un longtable) n'est plus écarté pour « accolades déséquilibrées » : la traduction doit
+  garder l'équilibre du source. Les fichiers générés par bookai (`livre-serie*.tex`) ne sont
+  plus pris pour des sources à traduire.
 - Bibliothèque : le PDF de la version étudiant n'est plus pris pour le PDF du livre (repli
   sur le PDF le plus récent du dossier) ; le PDF publié « Titre – Série – Tome N » est
   cherché en premier.

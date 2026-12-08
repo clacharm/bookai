@@ -285,3 +285,13 @@ def test_background_job_can_be_stopped(client: Any, project: Path, monkeypatch: 
     assert client.post("/api/projects/livre/translation/job/stop?lang=fr").status_code == 200
     last = wait_idle(client)["last_run"]
     assert last["state"] == "arrêté" and last["stopped"] == "arrêt demandé" and last["translated"] < 4
+
+
+@pytest.mark.unit
+def test_brace_balance_is_compared_with_the_source() -> None:
+    # paragraphe qui ouvre un groupe refermé plus loin (longtable de pandoc) : même déséquilibre, accepté
+    source = "{\\def\\LTcaptype{none} % ne pas compter\nACM & airbag control module \\\\"
+    assert latex_problems("{\\def\\LTcaptype{none} % ne pas compter\nACM & module de commande \\\\", source) == []
+    assert latex_problems("ACM & module de commande \\\\", source) == ["accolades déséquilibrées"]
+    assert latex_problems("\\emph{a", "\\emph{a}") == ["accolades déséquilibrées"]
+    assert latex_problems("a}", "a") == ["accolades déséquilibrées"]

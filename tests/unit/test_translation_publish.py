@@ -251,3 +251,15 @@ def test_prepare_series_file_of_a_translation_writes_the_translated_one(tmp_path
     series.prepare_series_file(root, cfg, root / "livre-en.tex")
     assert "{Volume}{3}" in (root / "livre-serie-en.tex").read_text(encoding="utf-8")
     assert not (root / "livre-serie.tex").exists()
+
+
+@pytest.mark.unit
+def test_series_files_are_not_translation_sources(tmp_path: Path) -> None:
+    root = _project(tmp_path, EN, SERIES)
+    series.write_series_file(root, load_book_toml(root / "book.toml"), root / "livre.tex")
+    build_mod.build(Workspace(root, "en"), compile_pdf=False)
+    assert (root / "livre-serie.tex").is_file() and (root / "livre-serie-en.tex").is_file()
+    assert "livre-serie.tex" not in Workspace(root, "en").tex_files()
+    assert "livre-serie-en.tex" not in Workspace(root, "en").tex_files()
+    assert not (root / "traduction" / "en" / "livre-serie.tex").exists()
+    assert not (root / "traduction" / "en" / "livre-serie-en.tex").exists()
