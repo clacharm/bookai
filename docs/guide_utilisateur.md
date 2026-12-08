@@ -281,7 +281,7 @@ est aussi copié sous ce titre publié. `bookai compile-all` (avec `--epub`)
 compile chaque traduction après son original et signale celles qui sont
 incomplètes ; `bookai export epub --lang fr` exporte l'EPUB de la traduction,
 dont l'OPF porte la langue, le titre de l'original (`dc:source`) et la mention
-« Traduction assistée par IA » avec les modèles (rôle `trl`). Dans la
+« Traduction assistée par IA » (rôle `trl`). Dans la
 bibliothèque, la carte de l'original montre une pastille par langue (PDF, sinon
 EPUB ; avancement en pourcentage si la traduction est incomplète), et la
 recherche trouve aussi le titre traduit.

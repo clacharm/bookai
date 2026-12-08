@@ -141,7 +141,8 @@ def test_opf_of_a_translation_names_source_and_translators(tmp_path: Path) -> No
     assert n == 1
     assert "<dc:language>en</dc:language>" in text
     assert "<dc:source>Compiler et interpréter</dc:source>" in text
-    assert '<dc:contributor id="bookai-trl">Traduction assistée par IA (claude-opus-5-5)</dc:contributor>' in text
+    # décision 2026-12-08 : la mention ne cite pas les modèles
+    assert '<dc:contributor id="bookai-trl">Traduction assistée par IA</dc:contributor>' in text
     assert '<meta refines="#bookai-trl" property="role" scheme="marc:relators">trl</meta>' in text
     again, n2 = epub_postfix.set_translation_metadata(text, "en", "Compiler et interpréter", ["claude-opus-5-5"])
     assert again == text and n2 == 0

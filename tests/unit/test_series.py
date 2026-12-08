@@ -240,6 +240,19 @@ def test_series_name_is_matched_word_by_word(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+def test_series_name_is_matched_with_its_case(tmp_path: Path) -> None:
+    # « robotique », nom commun du titre, n'est pas la série « Robotique »
+    root = _single(tmp_path / "a", '[library]\ncollection = "Robotique"\nvolume = 1\n', title="Bases de la robotique")
+    cfg = load_book_toml(root / "book.toml")
+    assert compilation_title(root, cfg, root / "livre.tex") == "Bases de la robotique – Robotique – Tome 1"
+    same = _single(
+        tmp_path / "b", '[library]\ncollection = "Filtrage des signaux"\nvolume = 1\n', title="Filtrage des signaux"
+    )
+    cfg = load_book_toml(same / "book.toml")
+    assert compilation_title(same, cfg, same / "livre.tex") == "Filtrage des signaux – Tome 1"
+
+
+@pytest.mark.unit
 def test_migrate_flags_volume_complet_in_fascicule_titles(tmp_path: Path) -> None:
     root = _single(tmp_path, '[library]\ncollection = "C"\nvolume = 1\n', title="Robotique – Volume complet")
     assert any("Volume complet" in w for w in series.migrate(root, dry_run=True).warnings)

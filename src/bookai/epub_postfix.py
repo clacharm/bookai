@@ -270,7 +270,8 @@ def postfix_epub(
 
 
 def set_translation_metadata(opf: str, lang: str, source: str, models: list[str]) -> tuple[str, int]:
-    """Langue de la traduction, titre de l'original (``dc:source``) et traducteur (rôle MARC ``trl``)."""
+    """Langue de la traduction, titre de l'original (``dc:source``) et traducteur (rôle MARC ``trl``) :
+    « Traduction assistée par IA »."""
     before = opf
     language = f"<dc:language>{escape(lang)}</dc:language>"
     if re.search(r"<dc:language\b[^>]*>[^<]*</dc:language>", opf):
@@ -283,7 +284,8 @@ def set_translation_metadata(opf: str, lang: str, source: str, models: list[str]
         "",
         opf,
     )
-    who = "Traduction assistée par IA" + (f" ({', '.join(models)})" if models else "")
+    del models  # gardés dans book.toml ; la mention publiée ne les cite pas (décision 2026-12-08)
+    who = "Traduction assistée par IA"
     block = (
         f"\n<dc:source>{escape(source)}</dc:source>"
         f'\n<dc:contributor id="bookai-trl">{escape(who)}</dc:contributor>'

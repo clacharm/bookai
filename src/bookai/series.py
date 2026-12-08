@@ -85,11 +85,12 @@ def position(project_dir: Path, cfg: BookaiConfig, main: Path) -> SeriesPosition
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", text.casefold())
+    return re.findall(r"\w+", text)
 
 
 def _contains_series(title: str, series: str) -> bool:
-    """Les mots de la série se suivent dans le titre (« Sécurité » n'est pas dans « Cybersécurité »)."""
+    """Les mots de la série se suivent dans le titre, casse comprise (« Sécurité » n'est pas dans
+    « Cybersécurité », ni la série « Robotique » dans « Bases de la robotique »)."""
     words, name = _words(title), _words(series)
     return bool(name) and any(words[i : i + len(name)] == name for i in range(len(words) - len(name) + 1))
 

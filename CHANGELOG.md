@@ -40,6 +40,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Séries : le nom de la série est cherché dans le titre casse comprise (« Bases de la
+  robotique » ne contient pas la série « Robotique », qui est donc ajoutée au titre publié).
 - EPUB : `\bra`, `\ket`, `\braket` (paquet braket) rendus en groupes ordinaires pour tex4ht.
   Un indice sur un `\mathinner` (`\bra{k}_B`) laissait la formule MathML ouverte et rendait
   invalide tout le chapitre (« /mo> » jusque dans des formules antérieures).
