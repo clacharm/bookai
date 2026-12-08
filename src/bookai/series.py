@@ -332,7 +332,13 @@ def _volume_mains(project_dir: Path, cfg: BookaiConfig) -> list[tuple[str, Path 
 
 def prepare_series_file(project_dir: Path, cfg: BookaiConfig, main: Path) -> None:
     """``write_series_file`` avant une compilation : une erreur d'écriture n'empêche pas de compiler."""
+    from bookai.titles import translation_of
+
     try:
-        write_series_file(project_dir, cfg, main)
+        translation = translation_of(project_dir, cfg, main)
+        if translation is not None:  # livre-<langue>.tex : série traduite (livre-serie-<langue>.tex)
+            write_translation_series_file(project_dir, cfg, translation)
+        else:
+            write_series_file(project_dir, cfg, main)
     except OSError as exc:
         logger.warning("livre-serie.tex non écrit pour %s : %s", main, exc)

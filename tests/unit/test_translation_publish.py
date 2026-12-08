@@ -242,3 +242,12 @@ def test_cli_export_epub_lang_uses_the_translation(tmp_path: Path, monkeypatch: 
     assert seen["main"] == root / "livre-en.tex", result.output
     assert seen["title"] == "Compilers and Interpreters"
     assert CliRunner().invoke(app, ["export", "epub", "--lang", "de"]).exit_code == 1
+
+
+@pytest.mark.unit
+def test_prepare_series_file_of_a_translation_writes_the_translated_one(tmp_path: Path) -> None:
+    root = _project(tmp_path, EN + 'volume_word = "Volume"\n', SERIES)
+    cfg = load_book_toml(root / "book.toml")
+    series.prepare_series_file(root, cfg, root / "livre-en.tex")
+    assert "{Volume}{3}" in (root / "livre-serie-en.tex").read_text(encoding="utf-8")
+    assert not (root / "livre-serie.tex").exists()
