@@ -793,3 +793,36 @@ def test_tex4ebook_cfg_replaces_braket_mathinner() -> None:
     assert "\\renewcommand\\bra[1]{{\\langle #1|}}" in cfg
     # avant les réglages propres au livre, qui peuvent encore les redéfinir
     assert cfg.index("IfPackageLoadedTF{braket}") < cfg.index("livre-epub.cfg}")
+
+
+@pytest.mark.unit
+def test_postfix_unwraps_mtext_inside_mo() -> None:
+    # \mathbin{\text{div}} : tex4ht met un <mtext> dans un <mo>, interdit en MathML
+    text = "<mo class='MathClass-bin' stretchy='false'><mtext>div</mtext></mo>"
+    assert epub_postfix.unwrap_mtext_in_mo(text) == ("<mo class='MathClass-bin' stretchy='false'>div</mo>", 1)
+    kept = "<mo>+</mo><mtext>div</mtext>"
+    assert epub_postfix.unwrap_mtext_in_mo(kept) == (kept, 0)
+
+
+@pytest.mark.unit
+def test_postfix_puts_a_stray_multicolumn_back_in_its_cell() -> None:
+    # \multicolumn{8} : tex4ht ferme la cellule (colspan faux) et laisse le contenu hors de <td>
+    table = (
+        "<table class='tabular' id='TBL-1'><colgroup id='TBL-1-1g'>"
+        + "".join(f"<col id='TBL-1-{i}' />" for i in range(1, 10))
+        + "</colgroup>\n<tr id='TBL-1-1-'><td class='td01' id='TBL-1-1-1'> </td>"
+        "<td class='td11' colspan='6' id='TBL-1-1-2' style='text-align:center;'></td> "
+        "<div class='multicolumn' style='text-align:center;'>Capacité</div> </tr>\n"
+        "<tr id='TBL-1-2-'><td>a</td>" + "<td>0</td>" * 8 + "</tr></table>"
+    )
+    fixed, n = epub_postfix.fix_stray_multicolumn(table)
+    assert n == 1
+    assert (
+        "<td class='td11' colspan='8' id='TBL-1-1-2' style='text-align:center;'>"
+        "<div class='multicolumn' style='text-align:center;'>Capacité</div></td> </tr>" in fixed
+    )
+    assert epub_postfix.fix_stray_multicolumn(fixed) == (fixed, 0)
+    # forme déjà sérialisée (cellule vide auto-fermante, guillemets doubles)
+    closed = table.replace("style='text-align:center;'></td>", 'style="text-align:center;"/>')
+    fixed, n = epub_postfix.fix_stray_multicolumn(closed)
+    assert n == 1 and "colspan='8'" in fixed and "Capacité</div></td>" in fixed

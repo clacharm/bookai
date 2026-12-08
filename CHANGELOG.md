@@ -40,6 +40,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- EPUB, post-correction : `<mo><mtext>div</mtext></mo>` (`\mathbin{\text{div}}`) ramené à
+  `<mo>div</mo>` ; un `\multicolumn` de plus de 6 colonnes, que tex4ht laisse hors de sa
+  cellule avec un `colspan` faux, est remis dans la cellule (colonnes du tableau moins les
+  autres cellules de la ligne).
 - Titre lu dans `\title{Titre\\ sous-titre}` : le retour à la ligne sépare le titre du
   sous-titre (titre publié « Du FPGA au silicium neuronal – … » au lieu du titre et du
   sous-titre collés), même règle pour les livres et leurs traductions.

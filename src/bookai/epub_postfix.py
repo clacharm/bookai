@@ -417,6 +417,54 @@ def _fix_mathml_attrs(text: str) -> tuple[str, int]:
     return text, n
 
 
+_MTEXT_IN_MO = re.compile(r"(<mo\b[^<>]*>)\s*<mtext\b[^<>]*>([^<]*)</mtext>\s*(</mo>)")
+
+
+def unwrap_mtext_in_mo(text: str) -> tuple[str, int]:
+    """``<mo><mtext>div</mtext></mo>`` (``\\mathbin{\\text{div}}``) → ``<mo>div</mo>`` : un ``<mo>``
+    ne contient que du texte."""
+    return _MTEXT_IN_MO.subn(lambda m: m.group(1) + m.group(2) + m.group(3), text)
+
+
+_TABLE = re.compile(r"<table\b[^>]*>.*?</table>", re.DOTALL)
+_TR = re.compile(r"<tr\b[^>]*>.*?</tr>", re.DOTALL)
+_STRAY_MULTICOLUMN = re.compile(
+    r"""(<td\b[^>]*?)\scolspan=(['"])\d+\2([^>]*?)\s*(?:/>|>\s*</td>)\s*"""
+    r"""(<div class=(['"])multicolumn\5[^>]*>.*?</div>)""",
+    re.DOTALL,
+)
+_SPAN = re.compile(r"""<t[dh]\b[^>]*?(?:\scolspan=(['"])(\d+)\1)?[^>]*>""")
+
+
+def fix_stray_multicolumn(text: str) -> tuple[str, int]:
+    """``\\multicolumn`` de plus de 6 colonnes : tex4ht ferme la cellule (``colspan`` faux) et laisse
+    son contenu hors de ``<td>``. On le remet dans la cellule, qui couvre les colonnes restantes
+    (nombre de ``<col>`` du tableau moins les autres cellules de la ligne)."""
+    n = 0
+
+    def table(t: re.Match[str]) -> str:
+        cols = len(re.findall(r"<col\b", t.group(0)))
+
+        def row(r: re.Match[str]) -> str:
+            nonlocal n
+            stray = _STRAY_MULTICOLUMN.search(r.group(0))
+            if stray is None or cols == 0:
+                return r.group(0)
+            rest = r.group(0)[: stray.start()] + r.group(0)[stray.end() :]
+            others = sum(int(m.group(2) or 1) for m in _SPAN.finditer(rest))
+            span = cols - others
+            if span < 1:
+                return r.group(0)
+            n += 1
+            q = stray.group(2)
+            cell = f"{stray.group(1)} colspan={q}{span}{q}{stray.group(3)}>{stray.group(4)}</td>"
+            return r.group(0)[: stray.start()] + cell + r.group(0)[stray.end() :]
+
+        return _TR.sub(row, t.group(0))
+
+    return _TABLE.sub(table, text), n
+
+
 def _fix_file(
     filename: str, text: str, title: str, names: set[str], ids: dict[str, set[str]], stats: dict[str, int]
 ) -> str:
@@ -438,6 +486,10 @@ def _fix_file(
     stats["mathml"] += k
     text, k = wrap_bare_math(text)
     stats["mathml"] += k
+    text, k = unwrap_mtext_in_mo(text)
+    stats["mathml"] += k
+    text, k = fix_stray_multicolumn(text)
+    stats["structure"] += k
     if title:
         text, k = re.subn(r"<title>\s*(?:Unnamed)?\s*</title>", f"<title>{escape(title)}</title>", text, count=1)
         stats["title"] += k
