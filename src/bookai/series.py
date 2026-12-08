@@ -129,6 +129,33 @@ def write_series_file(project_dir: Path, cfg: BookaiConfig, main: Path) -> Path 
     return _write_series(main.parent / SERIES_FILE, position(project_dir, cfg, main))
 
 
+STUDENT_SUFFIX = " (version étudiant)"
+
+
+@dataclass(frozen=True)
+class StudentVersion:
+    pdf: Path  # PDF produit par la tâche (nom technique)
+    task: str | None  # tâche [tasks] qui le produit, sinon déjà compilé à la main
+    title: str  # titre publié : « Titre – Série – Tome N (version étudiant) »
+
+
+def student_version(project_dir: Path, cfg: BookaiConfig, main: Path) -> StudentVersion | None:
+    """Version étudiant du volume relié compilé depuis ``main`` (tome ou projet), si déclarée."""
+    from bookai.titles import compilation_title
+
+    if cfg.structure.mode == "multi-volume" and main.parent != project_dir:
+        entry = cfg.structure.volume(main.parent.name)
+        if entry is None or entry.student_pdf is None:
+            return None
+        pdf, task = main.parent / entry.student_pdf, entry.student_task
+    elif main == project_dir / cfg.latex.main and cfg.library.student_pdf:
+        pdf, task = project_dir / cfg.library.student_pdf, cfg.library.student_task
+    else:
+        return None
+    title = compilation_title(project_dir, cfg, main) or main.stem
+    return StudentVersion(pdf, task, title + STUDENT_SUFFIX)
+
+
 def translation_position(project_dir: Path, cfg: BookaiConfig, t: TranslationConfig) -> SeriesPosition | None:
     """Série de l'original, avec le nom de série et le mot du rang traduits s'ils sont déclarés."""
     pos = position(project_dir, cfg, project_dir / cfg.latex.main)

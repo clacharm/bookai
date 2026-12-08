@@ -6,6 +6,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Ajouté
 
+- Version étudiant d'un volume relié (`[library] student_pdf`, `student_task`, ou dans une
+  entrée de `volumes`) : publiée sous « … (version étudiant) » par `compile-all` (tâche
+  `[tasks]` lancée après le PDF enseignant, copie dans `--sortie`), bouton « Étudiant » dans
+  la bibliothèque. Avertissements de cohérence des séries dans l'encart de chaque série
+  (`GET /api/library/series-issues`).
 - Traductions publiées (`specification_traductions.md`) : `[[translations]] title`,
   `subtitle` (titre publié, écrit sur la page de garde ; sinon lu dans `livre-<langue>.tex`
   et recopié dans book.toml), `collection` et `volume_word` (série traduite, même rang que
@@ -35,6 +40,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Bibliothèque : le PDF de la version étudiant n'est plus pris pour le PDF du livre (repli
+  sur le PDF le plus récent du dossier) ; le PDF publié « Titre – Série – Tome N » est
+  cherché en premier.
 - `bookai export epub` : l'environnement du projet (`TEXINPUTS` de `[latex] texinputs`)
   n'était pas transmis à tex4ebook, et un tome dont le `.tex` principal ne s'appelle pas
   comme `[latex] main` était introuvable ; il est cherché comme dans `compile-all`.

@@ -543,8 +543,25 @@ volumes = [
   ne le réécrit que s'il change et le retire si le livre quitte la série ; un fichier écrit
   à la main (sans la ligne « Généré par bookai ») n'est jamais touché. À versionner : une
   compilation sans bookai donne la même page.
+- **Version étudiant** (fascicules) : seul le volume relié appartient à la série. Sa version
+  étudiant partage son rang et se publie sous « … – Tome N (version étudiant) ». bookai ne
+  la fabrique pas lui-même (chaque fascicule a sa recette) : `student_pdf` désigne le PDF
+  produit et `student_task` la tâche `[tasks]` qui le produit. `compile-all` lance la tâche
+  après le PDF enseignant, copie le PDF sous son titre publié (et dans `--sortie`) ; la
+  bibliothèque l'ouvre par le bouton « Étudiant » de la carte.
+
+  ```toml
+  [library]
+  student_pdf = "filtrage-but1-complet-etudiant.pdf"
+  student_task = "complet-etu"
+  [tasks]
+  complet-etu = "make complet-etu"
+  # tome d'un projet multi-volume : chemins relatifs au dossier du tome
+  volumes = [{ dir = "tome-1-but2", volume = 1, student_pdf = "etudiant/livre-etudiant.pdf", student_task = "etudiant-t1" }]
+  ```
 - `bookai series check` : rangs en double (erreur), rangs absents ou manquants, mots de
-  rang différents dans une série.
+  rang différents dans une série. La bibliothèque affiche les mêmes avertissements dans
+  l'encart de chaque série.
 - `bookai series migrate [--dry-run]` : écrit le rang deviné (titre, puis nom de dossier)
   des tomes encore déclarés par leur seul nom (`volumes = ["tome-1", …]`, encore lu) et
   signale les titres qui portent la série, le rang ou « Volume complet ».
@@ -730,6 +747,8 @@ color = "#1F4E79"               # tranche ; sinon colPrincipal de livre-couleur.
 collection = "Informatique"     # série (§ 6.2)
 volume = 2                      # rang dans la série
 volume_word = "Tome"            # Tome (défaut), Volume, Livre…
+student_pdf = "…-etudiant.pdf"  # version étudiant du volume relié (§ 6.2)
+student_task = "complet-etu"    # tâche [tasks] qui la produit
 
 [[translations]]                # une par langue, écrite par bookai translate build (§ 2.6)
 lang = "en"

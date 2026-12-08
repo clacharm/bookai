@@ -55,6 +55,7 @@ class BookCard(BaseModel):
     has_cover: bool
     formats: dict[str, str | None]  # pdf | liseuse | epub -> chemin relatif au projet
     translations: list[TranslationCard] = []  # une pastille par langue
+    student_pdf: str | None = None  # version étudiant du volume relié
 
 
 class KeywordsRequest(BaseModel):
@@ -94,6 +95,7 @@ def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]
                     has_cover=book.has_cover,
                     formats=book.deliverables.as_dict(),
                     translations=[TranslationCard.model_validate(t) for t in book.translations],
+                    student_pdf=book.student_pdf,
                 )
             )
     # Les tomes d'une collection se suivent (ordre des tomes) ; un livre isolé se classe par son titre.
@@ -129,6 +131,22 @@ class BulkKeywordsRequest(BaseModel):
 class BulkKeywordsResponse(BaseModel):
     updated: dict[str, list[str]]  # slug -> mots-clés après modification
     failed: dict[str, str] = {}  # slug -> raison
+
+
+class SeriesIssueOut(BaseModel):
+    level: str  # erreur | avertissement
+    series: str
+    message: str
+
+
+@router.get("/series-issues", response_model=list[SeriesIssueOut])
+def series_issues(settings: WebSettings = Depends(_get_settings)) -> list[SeriesIssueOut]:
+    """Cohérence des séries (rangs en double ou manquants, mots de rang différents)."""
+    from bookai.series import check_series
+
+    return [
+        SeriesIssueOut(level=i.level, series=i.series, message=i.message) for i in check_series(settings.books_root)
+    ]
 
 
 @router.post("/keywords", response_model=BulkKeywordsResponse)

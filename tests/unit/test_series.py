@@ -168,6 +168,19 @@ def test_check_reports_duplicates_gaps_missing_ranks_and_words(tmp_path: Path) -
     assert ("avertissement", "T", "m/tome-1-but2 : rang manquant (volumes = [{ dir, volume }])") in text
 
 
+@pytest.mark.api
+def test_library_api_lists_series_issues(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from bookai.web.server import create_app
+    from bookai.web.settings import WebSettings
+
+    _single(tmp_path / "a", '[library]\ncollection = "S"\nvolume = 1\n')
+    _single(tmp_path / "b", '[library]\ncollection = "S"\nvolume = 1\n')
+    issues = TestClient(create_app(WebSettings(books_root=tmp_path))).get("/api/library/series-issues").json()
+    assert issues == [{"level": "erreur", "series": "S", "message": "rang 1 en double : a, b"}]
+
+
 # --- migration -------------------------------------------------------------------------------
 
 

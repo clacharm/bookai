@@ -32,8 +32,11 @@ class VolumeConfig(BaseModel):
     dir: str
     volume: int | None = Field(default=None, ge=0)
     epub_main: str | None = None
+    # Version étudiant du tome (PDF relatif au dossier du tome, tâche [tasks] qui le produit)
+    student_pdf: str | None = None
+    student_task: str | None = None
 
-    @field_validator("dir", "epub_main")
+    @field_validator("dir", "epub_main", "student_pdf")
     @classmethod
     def _relative(cls, value: str | None) -> str | None:
         if value is None:
@@ -153,6 +156,16 @@ class LibraryConfig(BaseModel):
     volume: int | None = Field(default=None, ge=0)
     # Mot du rang (« Tome » par défaut, « Volume », « Livre »…)
     volume_word: str | None = None
+    # Version étudiant du volume relié : PDF (relatif au projet) et tâche [tasks] qui le produit
+    student_pdf: str | None = None
+    student_task: str | None = None
+
+    @field_validator("student_pdf")
+    @classmethod
+    def _student_relative(cls, value: str | None) -> str | None:
+        if value is not None and (not value.strip() or Path(value).is_absolute() or ".." in Path(value).parts):
+            raise ValueError(f"chemin relatif attendu : {value!r}")
+        return value
 
     @field_validator("volume_word")
     @classmethod

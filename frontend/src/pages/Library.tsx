@@ -7,6 +7,7 @@ import {
   useBulkKeywords,
   useExportToBooks,
   useLibrary,
+  useSeriesIssues,
   useSetKeywords,
 } from "../hooks/useLibrary";
 import {
@@ -17,6 +18,7 @@ import {
   readUrl,
   type BookCard,
   type BookTranslation,
+  type SeriesIssue,
   type BooksStatus,
   type BookFormat,
   type BookKind,
@@ -60,6 +62,23 @@ function matches(book: BookCard, query: string): boolean {
     .join(" ")
     .toLocaleLowerCase("fr")
     .includes(q);
+}
+
+/** Avertissements de cohérence d'une série (bookai series check), dans son encart. */
+function SeriesWarnings({ issues }: { issues: SeriesIssue[] }) {
+  if (issues.length === 0) return null;
+  return (
+    <ul className="mb-3 space-y-0.5 text-xs">
+      {issues.map((i) => (
+        <li
+          key={i.message}
+          className={i.level === "erreur" ? "text-red-700" : "text-amber-800"}
+        >
+          {i.level === "erreur" ? "⛔" : "⚠️"} {i.message}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Pastille d'une traduction : langue, PDF (sinon EPUB) ouvert dans un onglet, avancement si incomplète. */
@@ -251,6 +270,17 @@ function BookTile({
             {FORMAT_LABELS[f]}
           </button>
         ))}
+        {book.student_pdf && (
+          <a
+            href={fileUrl(book.slug, book.student_pdf)}
+            target="_blank"
+            rel="noreferrer"
+            title={`Version étudiant — ${book.student_pdf}`}
+            className="rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-800 hover:brightness-95"
+          >
+            Étudiant
+          </a>
+        )}
         {(book.translations ?? []).map((t) => (
           <TranslationBadge key={t.lang} slug={book.slug} translation={t} />
         ))}
@@ -318,6 +348,7 @@ function BookPreview({ book }: { book: BookCard }) {
 
 export default function Library() {
   const { data: books, isLoading, isError, error } = useLibrary();
+  const { data: seriesIssues } = useSeriesIssues();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState<string | null>(null);
@@ -707,6 +738,9 @@ export default function Library() {
                                 {run.length} tome{run.length > 1 ? "s" : ""}
                               </span>
                             </h3>
+                            <SeriesWarnings
+                              issues={seriesIssues?.get(run[0].collection) ?? []}
+                            />
                             <div className="flex flex-wrap gap-x-6 gap-y-8">
                               {run.map((b) => (
                                 <BookTile

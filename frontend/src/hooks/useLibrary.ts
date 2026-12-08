@@ -5,12 +5,27 @@ import {
   fetchBooksStatus,
   fetchHealth,
   fetchLibrary,
+  fetchSeriesIssues,
   putKeywords,
   type BookCard,
+  type SeriesIssue,
 } from '../lib/api'
 
 export function useLibrary() {
   return useQuery<BookCard[]>({ queryKey: ['library'], queryFn: fetchLibrary })
+}
+
+/** Contrôles de cohérence des séries, groupés par nom de série. */
+export function useSeriesIssues() {
+  return useQuery<SeriesIssue[], Error, Map<string, SeriesIssue[]>>({
+    queryKey: ['library', 'series-issues'],
+    queryFn: fetchSeriesIssues,
+    select: (issues) => {
+      const bySeries = new Map<string, SeriesIssue[]>()
+      for (const i of issues) bySeries.set(i.series, [...(bySeries.get(i.series) ?? []), i])
+      return bySeries
+    },
+  })
 }
 
 export function useSetKeywords(slug: string) {

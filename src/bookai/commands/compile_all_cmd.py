@@ -13,11 +13,11 @@ from rich.console import Console
 from bookai import epub
 from bookai.compile_lock import CompileBusy, compile_slot
 from bookai.compile_runner import latexmk_available, run_latexmk_variant, run_prebuild, title_to_filename
-from bookai.config import TranslationConfig
+from bookai.config import BookaiConfig, TranslationConfig
 from bookai.documents import project_env
 from bookai.errors import BookaiError, LatexCompileError
 from bookai.project import BookaiProject
-from bookai.series import prepare_series_file, volume_main
+from bookai.series import prepare_series_file, student_version, volume_main
 from bookai.titles import compilation_title
 from bookai.web.scanner import find_project_dirs
 
@@ -124,6 +124,47 @@ def _export_one_epub(
     return 1
 
 
+def _publish_student(
+    project_dir: Path,
+    cfg: BookaiConfig,
+    main: Path,
+    output_dir: Path | None,
+    copied: set[str],
+    failures: list[str],
+    root: Path,
+) -> int:
+    """Version étudiant du volume relié : tâche qui la produit, copie « … (version étudiant).pdf »."""
+    from bookai import documents
+    from bookai.compile_runner import publish_pdf_copy
+
+    student = student_version(project_dir, cfg, main)
+    if student is None:
+        return 0
+    label = f"{main.relative_to(root)} (version étudiant)"
+    console.print(f"Compilation : {label}", markup=False)
+    if student.task:
+        try:
+            done = documents.run_task(project_dir, cfg, student.task, timeout=cfg.latex.timeout * 4)
+        except (documents.DocumentError, LatexCompileError, OSError) as exc:
+            failures.append(label)
+            console.print(f"[red]✗ {label} : {exc}[/red]")
+            return 0
+        if not done.success:
+            failures.append(label)
+            console.print(f"[red]✗ {label} (tâche {student.task}, exit={done.return_code})[/red]")
+            console.print(done.log_tail, markup=False)
+            return 0
+    if not student.pdf.is_file():
+        failures.append(label)
+        console.print(f"[red]✗ {label} : {student.pdf.name} introuvable[/red]")
+        return 0
+    name = publish_pdf_copy(student.pdf, main.parent / f"{title_to_filename(student.title)}.pdf")
+    console.print(f"[green]✓ {name}[/green]")
+    if output_dir is not None:
+        _copy_to_output(main.parent / name, output_dir, name, copied)
+    return 1
+
+
 def _generate_translation(project_dir: Path, t: TranslationConfig, failures: list[str]) -> bool:
     """Régénère ``livre-<langue>.tex`` depuis les unités traduites (titre, série) ; False si impossible."""
     from bookai.translation import build as translation_build
@@ -213,7 +254,8 @@ def compile_all_cmd(
                 console.print(f"[red]✗ Fichier principal introuvable ou hors du projet : {main}[/red]")
                 continue
             valid.append(main)
-            planned += len(variants)
+            student = student_version(project_dir, cfg, main)
+            planned += len(variants) + int(student is not None)
             assembly = with_epub and main.is_file() and _is_pdf_assembly(epub.epub_source(project_dir, cfg, main))
             epub_planned += int(with_epub and not assembly)
             assemblies += int(assembly)
@@ -221,6 +263,8 @@ def compile_all_cmd(
                 title = compilation_title(project_dir, cfg, main) or main.stem
                 for pdf_variant in variants:
                     console.print(f"{main.relative_to(root)} → {title} ({pdf_variant})", markup=False)
+                if student is not None:
+                    console.print(f"{main.relative_to(root)} → {student.title} (pdf)", markup=False)
                 if with_epub and not assembly:
                     console.print(f"{main.relative_to(root)} → {title} (EPUB)", markup=False)
         if dry_run or not valid:
@@ -268,6 +312,7 @@ def compile_all_cmd(
                             failures.append(target_label)
                             console.print(f"[red]✗ {target_label} (exit={result.return_code})[/red]")
                             console.print(result.log_tail, markup=False)
+                    succeeded += _publish_student(project_dir, cfg, main, output_dir, copied, failures, root)
                     if with_epub and not _is_pdf_assembly(epub.epub_source(project_dir, cfg, main)):
                         epub_ok += _export_one_epub(project, main, env, output_dir, copied, failures, root)
         except (CompileBusy, LatexCompileError, OSError) as exc:

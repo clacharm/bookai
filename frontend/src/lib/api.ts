@@ -1201,6 +1201,8 @@ export interface BookCard {
   formats: Record<BookFormat, string | null>;
   /** Traductions publiées (une pastille par langue sur la carte) */
   translations: BookTranslation[];
+  /** PDF de la version étudiant du volume relié (fascicule), sinon null */
+  student_pdf?: string | null;
 }
 
 export interface BookTranslation {
@@ -1212,6 +1214,18 @@ export interface BookTranslation {
   /** Paragraphes traduits / total (0 si inconnu) */
   translated: number;
   total: number;
+}
+
+/** Incohérence d'une série (rang en double ou manquant, mots de rang différents). */
+export interface SeriesIssue {
+  level: "erreur" | "avertissement";
+  series: string;
+  message: string;
+}
+
+export async function fetchSeriesIssues(): Promise<SeriesIssue[]> {
+  const { data } = await api.get<SeriesIssue[]>("/library/series-issues");
+  return data;
 }
 
 export async function fetchLibrary(): Promise<BookCard[]> {

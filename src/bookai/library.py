@@ -75,6 +75,19 @@ class LibraryBook:
     extra: dict[str, object] = field(default_factory=dict)
     # Traductions (une pastille par langue sur la carte de l'original)
     translations: list[dict[str, object]] = field(default_factory=list)
+    # PDF de la version étudiant du volume relié (chemin relatif au projet)
+    student_pdf: str | None = None
+
+
+def student_pdf(project_dir: Path, cfg: BookaiConfig) -> str | None:
+    """PDF publié de la version étudiant (« … (version étudiant).pdf »), sinon celui de la tâche."""
+    from bookai import series
+
+    student = series.student_version(project_dir, cfg, project_dir / cfg.latex.main)
+    if student is None:
+        return None
+    titled = (project_dir / cfg.latex.main).parent / f"{title_to_filename(student.title)}.pdf"
+    return _first_existing(project_dir, titled, student.pdf)
 
 
 def translation_cards(project_dir: Path, cfg: BookaiConfig) -> list[dict[str, object]]:
@@ -113,6 +126,7 @@ def _first_existing(project_dir: Path, *candidates: Path) -> str | None:
 
 
 _LISEUSE_MARKERS = ("(liseuse)", "-ereader")
+_STUDENT_MARKERS = ("(version étudiant)", "-etudiant", "_etudiant")
 
 
 def _is_liseuse(name: str) -> bool:
@@ -124,7 +138,10 @@ def _newest_loose_pdf(directory: Path, *, liseuse: bool) -> Path | None:
     pdfs = [
         p
         for p in directory.glob("*.pdf")
-        if p.is_file() and not p.name.startswith("__") and _is_liseuse(p.name) == liseuse
+        if p.is_file()
+        and not p.name.startswith("__")
+        and _is_liseuse(p.name) == liseuse
+        and not any(marker in p.name for marker in _STUDENT_MARKERS)  # version étudiant : à part
     ]
     return max(pdfs, key=lambda p: p.stat().st_mtime, default=None)
 
@@ -135,10 +152,14 @@ def find_deliverables(project_dir: Path, cfg: BookaiConfig, *, is_volume: bool =
     Pour un tome d'un projet multi-volume, l'EPUB du projet n'est pas attribué au hasard : seuls les
     EPUB portant le nom du tome (ou rangés dans son dossier) comptent.
     """
+    from bookai.titles import compilation_title
+
     main = project_dir / cfg.latex.main
     stem = title_to_filename(resolve_title(project_dir, cfg)[0])
+    published = title_to_filename(compilation_title(project_dir, cfg, main) or "")  # « Titre – Série – Tome N »
     pdf = _first_existing(
         project_dir,
+        *([main.parent / f"{published}.pdf"] if published and published != stem else []),
         main.parent / f"{stem}.pdf",
         main.with_suffix(".pdf"),
         *filter(None, [_newest_loose_pdf(main.parent, liseuse=False)]),
@@ -290,6 +311,7 @@ def _book(project_dir: Path, cfg: BookaiConfig, volume_dir: Path | None = None) 
         if cfg.library.volume is not None
         else None,
         translations=translation_cards(project_dir, cfg) if volume_dir is None else [],
+        student_pdf=student_pdf(project_dir, cfg),
     )
 
 
