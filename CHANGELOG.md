@@ -27,6 +27,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- `bookai export epub` : l'environnement du projet (`TEXINPUTS` de `[latex] texinputs`)
+  n'était pas transmis à tex4ebook, et un tome dont le `.tex` principal ne s'appelle pas
+  comme `[latex] main` était introuvable ; il est cherché comme dans `compile-all`.
 - EPUB : dans un `longtable`, les filets de booktabs (`\toprule`, `\midrule`, `\bottomrule`)
   et `\addlinespace` faisaient perdre leur numéro de table aux lignes d'en-tête et de pied :
   leurs identifiants se répétaient d'une table à l'autre (576 erreurs EPUBCheck « Duplicate

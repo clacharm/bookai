@@ -474,6 +474,39 @@ def test_cli_export_epub_reports_result(tmp_path: Path, monkeypatch: pytest.Monk
     assert "RSC-005" in result.output
 
 
+@pytest.mark.unit
+def test_cli_export_epub_passes_project_env_and_finds_volume_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from bookai.cli import app
+
+    project = tmp_path / "coll"
+    (project / "tome-9").mkdir(parents=True)
+    (project / "book.toml").write_text(
+        '[project]\nname = "Ma collection"\n[structure]\nmode = "multi-volume"\n'
+        'volumes = [{ dir = "tome-9", volume = 9 }]\n[latex]\nmain = "livre.tex"\ntexinputs = ["."]\n',
+        encoding="utf-8",
+    )
+    (project / "tome-9" / "cours.tex").write_text("\\documentclass{book}\\title{Neuf}", encoding="utf-8")
+    seen: dict[str, object] = {}
+
+    def fake_export(project_dir: Path, main: Path, **kwargs: object) -> epub.EpubResult:
+        seen.update(kwargs, main=main)
+        return epub.EpubResult(True, 1.0, 0, "", project_dir / "epub" / "x.epub", {}, None)
+
+    monkeypatch.setattr(epub, "export_epub", fake_export)
+    monkeypatch.setattr(epub, "tex4ebook_available", lambda: True)
+    monkeypatch.chdir(project)
+    result = CliRunner().invoke(app, ["export", "epub", "tome-9"])
+    assert seen["main"] == project / "tome-9" / "cours.tex", result.output
+    base_env = seen["base_env"]
+    assert isinstance(base_env, dict) and str(project) in base_env["TEXINPUTS"]
+    assert seen["title"] == "Neuf – Ma collection – Tome 9"
+    assert (project / "tome-9" / "livre-serie.tex").is_file()
+
+
 @pytest.mark.api
 def test_api_serves_epub_file_as_binary(tmp_path: Path) -> None:
     project = _project(tmp_path)

@@ -8,9 +8,10 @@ import typer
 from rich.console import Console
 
 from bookai import epub
+from bookai.documents import project_env
 from bookai.errors import BookaiError, LatexCompileError
 from bookai.project import BookaiProject
-from bookai.series import prepare_series_file
+from bookai.series import prepare_series_file, volume_main
 from bookai.titles import compilation_title
 
 console = Console()
@@ -33,7 +34,7 @@ def export_epub_cmd(
 
     main = project.main_tex
     if tome and project.config.structure.mode == "multi-volume":
-        main = project.root / tome / Path(project.config.latex.main).name
+        main = volume_main(project.root, project.config, tome)
     if not main.is_file():
         console.print(f"[red]Fichier principal introuvable : {main}[/red]")
         raise typer.Exit(code=1)
@@ -48,6 +49,7 @@ def export_epub_cmd(
             tome=tome,
             epubcheck_jar=jar,
             timeout=project.config.latex.timeout,
+            base_env=project_env(project.root, project.config),
             title=compilation_title(project.root, project.config, main),
         )
     except LatexCompileError as exc:
