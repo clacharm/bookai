@@ -36,11 +36,18 @@ def test_title_from_livre_make_title(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_title_from_title_and_coursnom(tmp_path: Path) -> None:
     p = _project(tmp_path, "\\title{Caducé\\\\[0.4em]\\large Un individu local}\n")
-    assert _title(p)[0] == "Caducé Un individu local"
+    # « \\ » sépare le titre du sous-titre (même règle que pour une traduction)
+    assert _title(p) == ("Caducé", "Un individu local")
     q = tmp_path / "f"
     q.mkdir()
     p2 = _project(q, "\\coursnom{Filtrage des signaux}\n")
     assert _title(p2)[0] == "Filtrage des signaux"
+
+
+@pytest.mark.unit
+def test_title_line_break_after_a_colon(tmp_path: Path) -> None:
+    p = _project(tmp_path, "\\title{Logiques du raisonnement :\\\\\n  du booléen au quantique}\n")
+    assert _title(p) == ("Logiques du raisonnement", "du booléen au quantique")
 
 
 @pytest.mark.unit

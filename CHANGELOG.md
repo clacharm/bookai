@@ -40,6 +40,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Titre lu dans `\title{Titre\\ sous-titre}` : le retour à la ligne sépare le titre du
+  sous-titre (titre publié « Du FPGA au silicium neuronal – … » au lieu du titre et du
+  sous-titre collés), même règle pour les livres et leurs traductions.
 - Séries : le nom de la série est cherché dans le titre casse comprise (« Bases de la
   robotique » ne contient pas la série « Robotique », qui est donc ajoutée au titre publié).
 - EPUB : `\bra`, `\ket`, `\braket` (paquet braket) rendus en groupes ordinaires pour tex4ht.

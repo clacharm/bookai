@@ -102,33 +102,19 @@ def resolve_title(project_dir: Path, cfg: BookaiConfig) -> tuple[str, str | None
     """(titre, sous-titre) du livre : [library].title, puis le .tex, puis [project].name."""
     if cfg.library.title:
         return cfg.library.title, cfg.project.subtitle
-    text = main_text(project_dir, cfg)
-    for command, count in (("\\LivreMakeTitle", 2), ("\\VHDLIAMakeTitle", 2), ("\\coursnom", 1), ("\\title", 1)):
-        groups = _groups_after(text, command, count)
-        if not groups:
-            continue
-        title = clean_latex(groups[0])
-        if title:
-            subtitle = clean_latex(groups[1]) if len(groups) > 1 else None
-            return title, subtitle or cfg.project.subtitle
+    found = title_in_tex(main_text(project_dir, cfg))
+    if found is not None:
+        return found[0], found[1] or cfg.project.subtitle
     return cfg.project.name, cfg.project.subtitle
-
-
-def translation_of(project_dir: Path, cfg: BookaiConfig, main: Path) -> TranslationConfig | None:
-    """Traduction déclarée dont ``main`` est le document principal, sinon None."""
-    return next((t for t in cfg.translations if project_dir / t.main == main), None)
 
 
 _LINE_BREAK = re.compile(r"\\\\(?:\s*\[[^\]]*\])?")
 
 
-def translation_title(project_dir: Path, cfg: BookaiConfig, t: TranslationConfig) -> tuple[str, str | None]:
-    """(titre, sous-titre) d'une traduction : ``[[translations]] title``, sinon lu dans le document
-    traduit (``\\title{Titre\\\\ sous-titre}`` coupé au retour à la ligne), sinon ceux de l'original."""
-    if t.title:
-        return t.title, t.subtitle
-    path = project_dir / t.main
-    text = _strip_comments(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else ""
+def title_in_tex(text: str) -> tuple[str, str | None] | None:
+    """(titre, sous-titre) de la page de titre : ``\\LivreMakeTitle``, ``\\VHDLIAMakeTitle``,
+    ``\\coursnom``, ``\\title`` ; dans ``\\title{Titre\\\\ sous-titre}``, le retour à la ligne
+    sépare le titre du sous-titre."""
     for command, count in (("\\LivreMakeTitle", 2), ("\\VHDLIAMakeTitle", 2), ("\\coursnom", 1), ("\\title", 1)):
         groups = _groups_after(text, command, count)
         if not groups:
@@ -139,6 +125,24 @@ def translation_title(project_dir: Path, cfg: BookaiConfig, t: TranslationConfig
         title = clean_latex(raw).rstrip(" :")
         if title:
             return title, (clean_latex(sub) if sub else None) or None
+    return None
+
+
+def translation_of(project_dir: Path, cfg: BookaiConfig, main: Path) -> TranslationConfig | None:
+    """Traduction déclarée dont ``main`` est le document principal, sinon None."""
+    return next((t for t in cfg.translations if project_dir / t.main == main), None)
+
+
+def translation_title(project_dir: Path, cfg: BookaiConfig, t: TranslationConfig) -> tuple[str, str | None]:
+    """(titre, sous-titre) d'une traduction : ``[[translations]] title``, sinon lu dans le document
+    traduit (``\\title{Titre\\\\ sous-titre}`` coupé au retour à la ligne), sinon ceux de l'original."""
+    if t.title:
+        return t.title, t.subtitle
+    path = project_dir / t.main
+    text = _strip_comments(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else ""
+    found = title_in_tex(text)
+    if found is not None:
+        return found
     return resolve_title(project_dir, cfg)
 
 
