@@ -1,6 +1,6 @@
 [project]
 name = "bookai"
-version = "1.5.2"
+version = "1.6.0"
 description = "Plateforme locale d'aide à l'écriture de livres techniques (orchestrateur de latex-correct + LaTeX + Git)."
 authors = [
     { name = "Cédric Lacharmoise", email = "36226707+clacharm@users.noreply.github.com" },
