@@ -24,6 +24,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
   `.gitignore`), `bookai consignes [--contenu]`, `bookai consignes --maj [--commit]`
   (section générée de `AGENTS.md`/`CLAUDE.md`), encart dans la page Specs, `series new` crée
   les `specs/` de collection.
+- Bibliothèque : une collection mère forme un encadré autour de ses sous-collections (vues
+  couvertures et étagère) ; le panneau latéral « Dossiers » devient « Mots-clés ».
 
 ### Modifié
 

@@ -43,6 +43,21 @@ function collectionRuns(items: BookCard[]): Run[] {
   return runs;
 }
 
+/** Collections consécutives d'une même collection mère, regroupées ; toute autre suite reste seule. */
+type RunGroup = [Run, ...Run[]];
+
+function parentGroups(runs: Run[]): RunGroup[] {
+  const groups: RunGroup[] = [];
+  for (const run of runs) {
+    const last = groups[groups.length - 1];
+    const parent = run[0].collection ? run[0].parent_collection : null;
+    if (parent && last && last[0][0].collection && last[0][0].parent_collection === parent)
+      last.push(run);
+    else groups.push([run]);
+  }
+  return groups;
+}
+
 function defaultFormat(book: BookCard): BookFormat | null {
   return FORMATS.find((f) => book.formats[f]) ?? null;
 }
@@ -457,7 +472,7 @@ export default function Library() {
           </button>
         ))}
         <h2 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Dossiers
+          Mots-clés
         </h2>
         <button
           type="button"
@@ -474,7 +489,7 @@ export default function Library() {
             onClick={() => setFolder(k)}
             className={folderClass(folder === k)}
           >
-            <span className="truncate">📁 {k}</span>
+            <span className="truncate">🏷️ {k}</span>
             <span className="text-xs opacity-70">{n}</span>
           </button>
         ))}
@@ -489,7 +504,8 @@ export default function Library() {
           </button>
         )}
         <p className="mt-4 text-xs text-slate-400">
-          Les dossiers sont les mots-clés des livres (🏷️ sous chaque livre).
+          Mots-clés des livres (🏷️ sous chaque livre). Collections et
+          sous-collections : encadrés de la vue centrale.
         </p>
       </aside>
 
@@ -726,14 +742,15 @@ export default function Library() {
                        tomes côte à côte et se place dans la matrice comme
                        un seul élément. */
                     <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
-                      {collectionRuns(items).map((run) =>
+                      {parentGroups(collectionRuns(items)).map((group) => {
+                        const renderRun = (run: Run, nested: boolean) =>
                         run[0].collection ? (
                           <div
                             key={run[0].id}
                             className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 pb-4 pt-2"
                           >
                             <h3 className="mb-3 text-sm font-semibold text-slate-700">
-                              📚 {run[0].parent_collection && (
+                              📚 {!nested && run[0].parent_collection && (
                                 <span className="font-normal text-slate-500">{run[0].parent_collection} › </span>
                               )}
                               {run[0].collection}
@@ -766,13 +783,44 @@ export default function Library() {
                             onToggle={() => toggle(run[0].id)}
                             inBooks={inBooks[run[0].id]}
                           />
-                        ),
-                      )}
+                        );
+                        /* Collection mère : un encadré autour de ses
+                           sous-collections, elles-mêmes en encarts. */
+                        const parent = group[0][0].collection
+                          ? group[0][0].parent_collection
+                          : null;
+                        if (!parent) return renderRun(group[0], false);
+                        const tomes = group.reduce((n, r) => n + r.length, 0);
+                        return (
+                          <div
+                            key={`parent-${group[0][0].id}`}
+                            className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/40 px-4 pb-4 pt-2"
+                          >
+                            <h3 className="mb-3 text-base font-semibold text-indigo-900">
+                              🗂️ {parent}
+                              <span className="ml-2 text-sm font-normal text-slate-500">
+                                {group.length} sous-collection{group.length > 1 ? "s" : ""}
+                                {" · "}
+                                {tomes} tome{tomes > 1 ? "s" : ""}
+                              </span>
+                            </h3>
+                            <div className="flex flex-wrap items-start gap-x-6 gap-y-6">
+                              {group.map((run) => renderRun(run, true))}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <>
                       <div className="flex flex-wrap items-end gap-1 border-b-8 border-amber-900/70 pb-0 pt-4">
-                        {collectionRuns(items).map((run) => (
+                        {parentGroups(collectionRuns(items)).map((group) => (
+                          <div
+                            key={`parent-${group[0][0].id}`}
+                            className={`flex items-end gap-1 ${group.length > 1 || group[0][0].parent_collection ? "mr-4 border-b-4 border-indigo-500 pb-1" : ""}`}
+                            title={group[0][0].collection ? (group[0][0].parent_collection ?? undefined) : undefined}
+                          >
+                        {group.map((run) => (
                           <div
                             key={run[0].id}
                             className={`flex items-end gap-1 ${run[0].collection ? "mr-3 border-b-4 border-amber-500" : ""}`}
@@ -793,6 +841,8 @@ export default function Library() {
                                 }
                               />
                             ))}
+                          </div>
+                        ))}
                           </div>
                         ))}
                       </div>
