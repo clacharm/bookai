@@ -106,6 +106,7 @@ def socle_update(settings: WebSettings = Depends(_get_settings)) -> SocleUpdateR
         restored=[ProjectOpModel(**asdict(o)) for o in report.restored],
         inventory_updated=report.inventory_updated,
         remotes=[ProjectOpModel(**asdict(o)) for o in report.remotes],
+        relocated=[ProjectOpModel(**asdict(o)) for o in report.relocated],
     )
 
 
@@ -151,4 +152,5 @@ def socle_startup() -> StartupSyncResponse:
         inventory=GitResultModel(**asdict(st.inventory)) if st.inventory else None,
         error=st.error,
         remotes=[ProjectOpModel(**asdict(o)) for o in st.remotes],
+        relocated=[ProjectOpModel(**asdict(o)) for o in st.relocated],
     )

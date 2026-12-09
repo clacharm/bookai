@@ -187,7 +187,7 @@ def test_read_inventory_and_restore_missing(books: Path, origin_repo: tuple[Path
 @pytest.mark.unit
 @pytest.mark.security
 def test_restore_rejects_unsafe_paths(books: Path, tmp_path: Path) -> None:
-    for bad in ("../evasion", "/abs/olu", "_shared/x", ".cache/x", "a/b/c/d/e"):
+    for bad in ("../evasion", "/abs/olu", "_shared/x", ".cache/x", "a/b/c/d/e/f/g"):
         (books / socle.INVENTORY_FILE).write_text(
             f"{socle.INVENTORY_HEADER}\n{bad}\t{tmp_path}\tmain\n", encoding="utf-8"
         )

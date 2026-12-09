@@ -566,6 +566,45 @@ volumes = [
   des tomes encore déclarés par leur seul nom (`volumes = ["tome-1", …]`, encore lu) et
   signale les titres qui portent la série, le rang ou « Volume complet ».
 
+**Rangement sur disque.** Toute série a son dossier, dans le dossier de regroupement de
+ses projets (`Mes_Livres/` ou `Pedagogie/<niveau>/<diplôme>/`) : un dépôt par tome, un seul
+dépôt multi-volume, ou les deux.
+
+```
+Mes_Livres/fondements/typage/            dépôt, tome 2
+Mes_Livres/fondements/compiler_interpreter/
+Mes_Livres/linux/linux_os_libres/        dépôt multi-volume (tome-1-origines/…)
+```
+
+- Nom du dossier : `[library] series_dir = "fondements"` (déclaré par un volume, il vaut
+  pour toute la série), sinon dérivé du nom de la série (« Penser l'IA en matériel » →
+  `penser_l_ia_en_materiel`). Deux `series_dir` différents dans une série : erreur.
+- `bookai series check` signale aussi les projets mal rangés.
+- `bookai series ranger [--dry-run]` déplace les projets mal rangés : refus si un
+  processus travaille dans le dossier ou si la cible existe ; les liens symboliques relatifs
+  qui sortent du projet (`../_shared/livre-commun.sty`) sont recalculés et commités seuls
+  (les autres modifications restent en l'état) ; un dossier de série vidé est supprimé ;
+  `projets.tsv` est réécrit (à commiter et pousser dans le socle). Un dossier de série porte
+  un marqueur `.bookai-serie`.
+- Sur une autre machine, `bookai socle update` (et le démarrage de `bookai serve`) déplace
+  au nouveau chemin un clone qui figure dans `projets.tsv` sous une autre adresse, puis le
+  tire, au lieu de recloner.
+- La bibliothèque ignore le dossier de série pour le regroupement ; le nom de dépôt
+  proposé l'ignore aussi (`fondements/typage` → `livre-typage`).
+- Profondeur maximale d'un projet sous la racine des livres : 6.
+
+**Créer une série.**
+
+- `bookai series new "Nom" --titre "Tome 1" --titre "Tome 2"` (ou `--tomes N`) : dossier
+  de série, un dépôt par tome (livre standard, lien vers `_shared`), `collection`, rang et
+  `series_dir` dans chaque book.toml, dépôts distants et inventaire du socle. Options :
+  `--dir` (nom court du dossier), `--groupe Pedagogie/BUT/GEII`, `--un-depot` (un seul
+  dépôt multi-volume, dossiers `tome-1`… ou `tome-01`… au-delà de 9 tomes),
+  `--no-remote`.
+- `bookai series ajouter "Nom" [--titre …]` : tome suivant (rang maximal + 1). Série d'un
+  seul dépôt multi-volume : nouveau dossier `tome-N-<titre>` dans le dépôt et entrée
+  `volumes` (rien n'est commité) ; sinon nouveau dépôt dans le dossier de série.
+
 ### 6.3 EPUB
 
 **📖 EPUB 3** (livre entier ou tome) : tex4ebook avec MathML et figures TikZ

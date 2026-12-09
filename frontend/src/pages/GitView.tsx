@@ -521,14 +521,17 @@ function SocleSyncPanel({ onDone, busy }: { onDone: (r: GitResult, ok: string) =
   const update = useMutation({
     mutationFn: socleUpdate,
     onSuccess: (r) => {
-      setOps([...r.remotes, ...r.restored])
+      const relocated = r.relocated ?? []
+      setOps([...r.remotes, ...relocated, ...r.restored])
       const n = r.restored.filter((o) => o.success).length
       const moved = r.remotes.filter((o) => o.success).length
+      const ranged = relocated.filter((o) => o.success).length
       const socleText = r.socle ? (r.socle.success ? 'socle tiré' : `socle : ${r.socle.output}`) : 'socle sans branche suivie'
       onDone(
         { success: !r.socle || r.socle.success, output: r.socle?.output ?? '' },
         `${socleText} · ${n} projet(s) cloné(s)` +
           (moved > 0 ? ` · ${moved} distant(s) aligné(s) sur l'inventaire` : '') +
+          (ranged > 0 ? ` · ${ranged} projet(s) rangé(s) dans leur dossier de série` : '') +
           ` · inventaire ${r.inventory_updated ? 'mis à jour' : 'inchangé'}`,
       )
       refreshAll()

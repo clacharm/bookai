@@ -263,9 +263,14 @@ def set_remote_url(workdir: Path, url: str) -> None:
     _git(workdir, "remote", "set-url" if has_origin else "add", "origin", url)
 
 
-def suggest_repo_name(slug: str, settings: GitSettings) -> str:
-    """Nom de dépôt proposé : ``livre-<dossier>`` ou ``peda-<niveaux>-<dossier>``."""
+def suggest_repo_name(slug: str, settings: GitSettings, series_dir: str | None = None) -> str:
+    """Nom de dépôt proposé : ``livre-<dossier>`` ou ``peda-<niveaux>-<dossier>``.
+
+    Le dossier de série (``series_dir``) qui contient le projet n'entre pas dans le nom.
+    """
     parts = slug.split("~")
+    if series_dir and len(parts) > 1 and parts[-2] == series_dir:
+        del parts[-2]
     if parts[0] == settings.pedagogy_root and len(parts) > 1:
         levels = [p.lower() for p in parts[1:-1]]
         return settings.prefix_pedagogy + "-".join([*levels, parts[-1]])

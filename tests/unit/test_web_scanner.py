@@ -46,7 +46,7 @@ def nested_root(tmp_path: Path) -> Path:
     _make_project(tmp_path, "Pedagogie/_archives/ancien")
     _make_project(tmp_path, ".cache/x")
     # Trop profond (au-delà de la profondeur maximale)
-    _make_project(tmp_path, "a/b/c/d/e/trop_profond")
+    _make_project(tmp_path, "a/b/c/d/e/f/trop_profond")
     return tmp_path
 
 

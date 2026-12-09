@@ -178,6 +178,7 @@ class UpdateReport:
     restored: list[ProjectOp]
     inventory_updated: bool
     remotes: list[ProjectOp] = field(default_factory=list)  # clones dont « origin » a été aligné sur l'inventaire
+    relocated: list[ProjectOp] = field(default_factory=list)  # clones déplacés au chemin de l'inventaire
 
 
 @dataclass(frozen=True)
@@ -300,13 +301,65 @@ def realign_remotes(books_root: Path) -> list[ProjectOp]:
     return ops
 
 
+def relocate_moved(books_root: Path) -> list[ProjectOp]:
+    """Déplace au chemin de l'inventaire un clone présent ailleurs (même adresse distante).
+
+    Cas d'un projet rangé dans un dossier de série sur une autre machine : sans cela, la
+    restauration clonerait un doublon. Le clone est ensuite tiré (``pull --ff-only``) s'il suit
+    une branche : ce pull apporte les liens symboliques recalculés au rangement.
+    """
+    from bookai import series_layout
+
+    listed = read_inventory(books_root)
+    listed_paths = {e.path for e in listed}
+    elsewhere = {_norm_url(e.url): e.path for e in inventory(books_root) if e.url and e.path not in listed_paths}
+    ops: list[ProjectOp] = []
+    for e in listed:
+        current = elsewhere.get(_norm_url(e.url)) if e.url else None
+        if current is None or (books_root / e.path).exists():
+            continue
+        source = books_root / current
+        try:
+            dest = safe_project_path(books_root, e.path)
+            users = series_layout.busy_processes(source)
+            if users:
+                raise gitops.GitOpsError(f"{current} en cours d'utilisation par : {', '.join(users)}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(dest)
+        except (gitops.GitOpsError, OSError) as exc:
+            ops.append(ProjectOp(e.path, False, str(exc)))
+            continue
+        _mark_series_folder(dest)
+        series_layout.remove_if_empty(source.parent, books_root)
+        note = f"déplacé depuis {current}"
+        if gitops.status(dest).upstream:
+            note += f" ; pull : {pull_summary(gitops.pull(dest))}"
+        ops.append(ProjectOp(e.path, True, note))
+    return ops
+
+
+def _mark_series_folder(project_dir: Path) -> None:
+    """Pose le marqueur de dossier de série si le projet déplacé est rangé dans le dossier de sa série."""
+    from bookai import series_layout
+    from bookai.config import load_book_toml
+
+    try:
+        cfg = load_book_toml(project_dir / "book.toml")
+    except Exception:  # noqa: BLE001 - un book.toml illisible n'empêche pas le déplacement
+        return
+    series = series_layout.project_series(cfg)
+    if series is not None and series_layout.series_folder_of(project_dir, cfg) is not None:
+        series_layout.mark(project_dir.parent, series)
+
+
 def update(books_root: Path) -> UpdateReport:
-    """Met à jour les projets : tire le socle, aligne les distants sur l'inventaire, clone les projets
-    de l'inventaire absents, régénère l'inventaire."""
+    """Met à jour les projets : tire le socle, aligne les distants sur l'inventaire, déplace les clones
+    rangés ailleurs, clone les projets de l'inventaire absents, régénère l'inventaire."""
     socle_result = gitops.pull(books_root) if gitops.status(books_root).upstream else None
     remotes = realign_remotes(books_root)
+    relocated = relocate_moved(books_root)
     restored = restore_missing(books_root)
-    return UpdateReport(socle_result, restored, write_inventory(books_root), remotes)
+    return UpdateReport(socle_result, restored, write_inventory(books_root), remotes, relocated)
 
 
 def _dirs_below(directory: Path, depth: int) -> list[Path]:

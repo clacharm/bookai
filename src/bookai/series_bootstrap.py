@@ -1,0 +1,189 @@
+"""Création d'une série (``bookai series new``) et ajout d'un tome (``bookai series ajouter``).
+
+Une série naît rangée (specification_series.md § 11) : dossier de série marqué, un dépôt par
+tome (livre standard) ou un seul dépôt multi-volume, ``[library] collection``, rang et
+``series_dir`` écrits dans chaque book.toml. Le dépôt distant et l'inventaire du socle sont
+l'affaire de l'appelant (réseau).
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import tomlkit
+
+from bookai.errors import BookaiError
+from bookai.series_layout import _members, default_series_dir, is_series_folder, mark
+from bookai.templates.livre_standard import generate_livre_standard
+
+PLACEHOLDER_TITLE = "Titre à définir"
+_TOME_CLUTTER = ("book.toml", ".gitignore", "README.md")
+
+
+def _folder_names(series_dir: str, titles: list[str | None]) -> list[str]:
+    """Dossier de chaque tome : titre en minuscules sans accents, sinon ``<série>_tome01``…"""
+    width = 2 if len(titles) > 9 else 1
+    names = [default_series_dir(t) if t else f"{series_dir}_tome{i:0{width}d}" for i, t in enumerate(titles, 1)]
+    if len(set(names)) != len(names):
+        raise BookaiError(f"deux tomes auraient le même dossier : {', '.join(names)}")
+    return names
+
+
+def _set_library(book_toml: Path, series: str, volume: int | None, series_dir: str) -> None:
+    doc = tomlkit.parse(book_toml.read_text(encoding="utf-8"))
+    library = doc.get("library")
+    if library is None:
+        library = tomlkit.table()
+        doc["library"] = library
+    library["collection"] = series
+    if volume is not None:
+        library["volume"] = volume
+    library["series_dir"] = series_dir
+    book_toml.write_text(tomlkit.dumps(doc), encoding="utf-8")
+
+
+def _git_init(project_dir: Path, message: str) -> None:
+    from bookai import gitops
+
+    gitops.init_with_commit(project_dir, message)
+
+
+def _new_book(target: Path, title: str, series: str, rank: int, series_dir: str, *, git: bool) -> Path:
+    target.mkdir(parents=True)
+    generate_livre_standard(target, {"name": title, "git_init": False})
+    _set_library(target / "book.toml", series, rank, series_dir)
+    if git:
+        _git_init(target, f"Création de « {title} », {series} – tome {rank} (bookai)")
+    return target
+
+
+def _series_exists(root: Path, series: str) -> bool:
+    return any(name == series for _, name, _ in _members(root))
+
+
+def create_series(
+    root: Path,
+    series: str,
+    *,
+    titles: list[str] | None = None,
+    count: int | None = None,
+    series_dir: str | None = None,
+    group: str = "",
+    one_repo: bool = False,
+    git: bool = True,
+) -> list[Path]:
+    """Crée la série ``series`` et ses tomes ; renvoie les dossiers des projets créés."""
+    root = root.resolve()
+    if _series_exists(root, series):
+        raise BookaiError(f"la série « {series} » existe déjà : bookai series ajouter pour un nouveau tome")
+    wanted: list[str | None] = list(titles) if titles else [None] * (count or 1)
+    folder_name = series_dir or default_series_dir(series)
+    group_dir = root.joinpath(*[p for p in group.split("/") if p])
+    if not group_dir.resolve().is_relative_to(root) or any(p in ("..", ".") for p in group.split("/")):
+        raise BookaiError(f"dossier de regroupement invalide : {group!r}")
+    folder = group_dir / folder_name
+    if one_repo:
+        if len(wanted) < 2:
+            raise BookaiError("un dépôt multi-volume demande au moins 2 tomes")
+        targets = [folder / folder_name]
+    else:
+        targets = [folder / name for name in _folder_names(folder_name, wanted)]
+    existing = [t for t in targets if t.exists()]
+    if existing:
+        raise BookaiError(f"le dossier existe déjà : {existing[0]}")
+    folder.mkdir(parents=True, exist_ok=True)
+    mark(folder, series)
+    if one_repo:
+        return [_new_multi_volume(targets[0], series, wanted, folder_name, git=git)]
+    return [
+        _new_book(t, title or PLACEHOLDER_TITLE, series, rank, folder_name, git=git)
+        for rank, (t, title) in enumerate(zip(targets, wanted, strict=True), start=1)
+    ]
+
+
+def _new_multi_volume(repo: Path, series: str, titles: list[str | None], series_dir: str, *, git: bool) -> Path:
+    """Un dépôt, un dossier ``tome-N`` par tome (livre standard), book.toml multi-volume."""
+    width = 2 if len(titles) > 9 else 1
+    dirs = [f"tome-{i:0{width}d}" for i in range(1, len(titles) + 1)]
+    repo.mkdir(parents=True)
+    for d, title in zip(dirs, titles, strict=True):
+        generate_livre_standard(repo / d, {"name": title or PLACEHOLDER_TITLE, "git_init": False})
+        template = (repo / d / "book.toml").read_text(encoding="utf-8")
+        for name in _TOME_CLUTTER:
+            (repo / d / name).unlink(missing_ok=True)
+    shutil.move(str(repo / dirs[0] / "Makefile"), str(repo / "Makefile"))
+    for d in dirs[1:]:
+        (repo / d / "Makefile").unlink(missing_ok=True)
+    doc = tomlkit.parse(template)
+    doc["project"]["name"] = series
+    doc["project"]["type"] = "collection"
+    volumes = tomlkit.array()
+    for rank, d in enumerate(dirs, start=1):
+        entry = tomlkit.inline_table()
+        entry.update({"dir": d, "volume": rank})
+        volumes.append(entry)
+    doc["structure"]["mode"] = "multi-volume"
+    doc["structure"]["volumes"] = volumes
+    doc["latex"]["main"] = f"{dirs[0]}/livre.tex"
+    (repo / "book.toml").write_text(tomlkit.dumps(doc), encoding="utf-8")
+    _set_library(repo / "book.toml", series, None, series_dir)
+    from bookai.templates.registry import GITIGNORE
+
+    (repo / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    (repo / "README.md").write_text(f"# {series}\n\nSérie de {len(dirs)} tomes créée via bookai.\n", encoding="utf-8")
+    if git:
+        _git_init(repo, f"Création de la série « {series} », {len(dirs)} tomes (bookai)")
+    return repo
+
+
+def add_volume(root: Path, series: str, *, title: str | None = None, git: bool = True) -> Path:
+    """Ajoute à ``series`` un tome (projet séparé) au rang suivant, dans le dossier de la série."""
+    from bookai.config import load_book_toml
+    from bookai.series_layout import plan
+
+    root = root.resolve()
+    members = [(d, declared) for d, name, declared in _members(root) if name == series]
+    if not members:
+        raise BookaiError(f"série inconnue : « {series} »")
+    ranks: list[int] = []
+    for d, _ in members:
+        cfg = load_book_toml(d / "book.toml")
+        if cfg.structure.mode == "multi-volume":
+            ranks += [v.volume for v in cfg.structure.volumes if v.volume is not None]
+        elif cfg.library.volume is not None:
+            ranks.append(cfg.library.volume)
+    rank = max(ranks, default=0) + 1
+    if len(members) == 1 and load_book_toml(members[0][0] / "book.toml").structure.mode == "multi-volume":
+        return _add_tome(members[0][0], rank, title)
+    declared = {x for _, x in members if x}
+    series_dir = declared.pop() if len(declared) == 1 else default_series_dir(series)
+    first = members[0][0]
+    p = plan(root)
+    folder = first.parent if is_series_folder(first.parent, p.folders) else first.parent / series_dir
+    name = default_series_dir(title) if title else f"{series_dir}_tome{rank:0{2 if rank > 9 else 1}d}"
+    target = folder / name
+    if target.exists():
+        raise BookaiError(f"le dossier existe déjà : {target}")
+    folder.mkdir(parents=True, exist_ok=True)
+    mark(folder, series)
+    return _new_book(target, title or PLACEHOLDER_TITLE, series, rank, series_dir, git=git)
+
+
+def _add_tome(repo: Path, rank: int, title: str | None) -> Path:
+    """Nouveau dossier de tome dans un dépôt multi-volume, déclaré dans ``volumes`` (rien n'est commité :
+    le dépôt peut être en cours de rédaction dans une autre session)."""
+    directory = f"tome-{rank}-{default_series_dir(title)}" if title else f"tome-{rank}"
+    target = repo / directory
+    if target.exists():
+        raise BookaiError(f"le dossier existe déjà : {target}")
+    generate_livre_standard(target, {"name": title or PLACEHOLDER_TITLE, "git_init": False})
+    for name in (*_TOME_CLUTTER, "Makefile"):
+        (target / name).unlink(missing_ok=True)
+    path = repo / "book.toml"
+    doc = tomlkit.parse(path.read_text(encoding="utf-8"))
+    entry = tomlkit.inline_table()
+    entry.update({"dir": directory, "volume": rank})
+    doc["structure"]["volumes"].append(entry)
+    path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    return target

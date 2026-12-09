@@ -1016,6 +1016,8 @@ export interface SocleUpdateReport {
   inventory_updated: boolean;
   /** clones dont « origin » a été aligné sur l'inventaire */
   remotes: ProjectOp[];
+  /** clones déplacés au chemin de l'inventaire (rangement en dossier de série) */
+  relocated?: ProjectOp[];
 }
 /** Dépôt de l'hébergeur absent de l'inventaire : un livre créé sur une autre machine. */
 export interface RemoteCandidate {
@@ -1059,6 +1061,7 @@ export interface SocleStartupSync {
   inventory: GitResult | null;
   error: string | null;
   remotes: ProjectOp[];
+  relocated?: ProjectOp[];
 }
 export async function fetchSocleStartup(): Promise<SocleStartupSync> {
   return (await api.get<SocleStartupSync>("/socle/startup")).data;

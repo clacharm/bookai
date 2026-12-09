@@ -8,8 +8,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from bookai import gitops
-from bookai.config import load_book_toml
+from bookai.config import BookaiConfig, load_book_toml
 from bookai.git import git_branch, git_has_commits, git_status_porcelain
+from bookai.series_layout import series_folder_of
 from bookai.titles import resolve_title
 from bookai.web.models import (
     CompileInfo,
@@ -30,8 +31,8 @@ logger = logging.getLogger(__name__)
 SLUG_SEP = "~"
 
 # Profondeur maximale d'un projet sous books_root (1 = directement à la racine).
-# 4 couvre le rangement pédagogique Pedagogie/<niveau>/<diplôme>/<projet>.
-MAX_DEPTH = 4
+# Le cas le plus profond, Pedagogie/<niveau>/<diplôme>/<série>/<projet>, en fait 5.
+MAX_DEPTH = 6
 
 
 def _is_ignored(name: str) -> bool:
@@ -48,10 +49,18 @@ def slug_for(books_root: Path, project_dir: Path) -> str:
     return SLUG_SEP.join(rel.parts)
 
 
-def _group_for(books_root: Path, project_dir: Path) -> str | None:
-    """Dossier de regroupement (`Pedagogie`, `Pedagogie/Cours`) ou None à la racine."""
-    parent = project_dir.resolve().parent.relative_to(books_root.resolve())
-    return parent.as_posix() if parent.parts else None
+def _group_for(books_root: Path, project_dir: Path, cfg: BookaiConfig) -> str | None:
+    """Dossier de regroupement (`Pedagogie`, `Pedagogie/Cours`) ou None à la racine.
+
+    Le dossier de série (`fondements/typage`) n'est pas un regroupement : la bibliothèque
+    regroupe déjà les volumes par série.
+    """
+    project_dir = project_dir.resolve()
+    parent = project_dir.parent
+    if series_folder_of(project_dir, cfg) is not None:
+        parent = parent.parent
+    rel = parent.relative_to(books_root.resolve())
+    return rel.as_posix() if rel.parts else None
 
 
 def resolve_project_dir(books_root: Path, slug: str) -> Path | None:
@@ -143,7 +152,7 @@ def _build_summary(books_root: Path, project_dir: Path) -> ProjectSummary:
     sync = gitops.sync_state(project_dir) if git_dir.exists() else gitops.SyncState()
     return ProjectSummary(
         slug=slug_for(books_root, project_dir),
-        group=_group_for(books_root, project_dir),
+        group=_group_for(books_root, project_dir, cfg),
         name=resolve_title(project_dir, cfg)[0],
         type=cfg.project.type,
         language=cfg.project.language,
@@ -199,7 +208,7 @@ def get_project_detail(books_root: Path, slug: str) -> ProjectDetail | None:
     main_pdf = Path(cfg.latex.main).with_suffix(".pdf").as_posix()
     return ProjectDetail(
         slug=slug_for(books_root, project_dir),
-        group=_group_for(books_root, project_dir),
+        group=_group_for(books_root, project_dir, cfg),
         root=str(project_dir),
         name=resolve_title(project_dir, cfg)[0],
         type=cfg.project.type,

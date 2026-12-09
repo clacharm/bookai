@@ -56,6 +56,12 @@ export function StartupSyncNotice() {
         if (failed > 0) t.warning(`${failed} projet(s) de l'inventaire non récupéré(s) : voir la page Socle`)
         const moved = (s.remotes ?? []).filter((o) => o.success).length
         if (moved > 0) t.info(`${moved} dépôt(s) : adresse distante alignée sur l'inventaire`)
+        const relocated = (s.relocated ?? []).filter((o) => o.success).length
+        if (relocated > 0) {
+          t.info(`${relocated} projet(s) rangé(s) dans leur dossier de série`)
+          client.invalidateQueries({ queryKey: ['projects'] })
+        }
+        if ((s.relocated ?? []).some((o) => !o.success)) t.warning('Projets non déplacés : voir la page Socle')
         if (s.inventory && !s.inventory.success) t.warning(`Inventaire : ${s.inventory.output}`)
       } catch {
         /* backend injoignable : rien à signaler ici */

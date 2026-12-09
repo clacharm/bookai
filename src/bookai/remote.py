@@ -6,6 +6,12 @@ from pathlib import Path
 
 from bookai import gitops, user_settings
 from bookai.config import BookaiConfig, load_book_toml
+from bookai.series_layout import default_series_dir, project_series
+
+
+def _series_dir(cfg: BookaiConfig) -> str | None:
+    series = project_series(cfg)
+    return None if series is None else cfg.library.series_dir or default_series_dir(series)
 
 
 def effective_git_settings(slug: str, cfg: BookaiConfig) -> dict[str, str]:
@@ -16,7 +22,7 @@ def effective_git_settings(slug: str, cfg: BookaiConfig) -> dict[str, str]:
     return {
         "provider": provider,
         "owner": cfg.git.owner or default_owner,
-        "suggested_repo_name": cfg.git.repo_name or gitops.suggest_repo_name(slug, g),
+        "suggested_repo_name": cfg.git.repo_name or gitops.suggest_repo_name(slug, g, _series_dir(cfg)),
         "visibility": cfg.git.visibility or g.visibility,
         "gitlab_host": g.gitlab_host,
     }

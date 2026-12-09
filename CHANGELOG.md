@@ -4,6 +4,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- Séries rangées sur disque (`specification_series.md` § 11) : un dossier par série
+  (`[library] series_dir`, sinon dérivé du nom), contrôlé par `bookai series check` ;
+  `bookai series ranger [--dry-run]` déplace les projets (refus si le dossier est utilisé,
+  liens relatifs vers `_shared` recalculés et commités seuls, `projets.tsv` réécrit) ;
+  `bookai socle update` déplace un clone rangé ailleurs au lieu de recloner.
+- `bookai series new` (un dépôt par tome, ou `--un-depot` multi-volume ; `--groupe`,
+  `--dir`) et `bookai series ajouter` (tome suivant, dans le dépôt multi-volume ou en
+  nouveau dépôt).
+
+### Modifié
+
+- Profondeur maximale d'un projet : 6 (série dans `Pedagogie/<niveau>/<diplôme>/`).
+- La bibliothèque et le nom de dépôt proposé ignorent le dossier de série.
+- Le livre standard trouve `_shared` dans n'importe quel dossier parent.
+
 ## [1.6.0] — 2026-12-09
 
 ### Ajouté

@@ -175,10 +175,10 @@ def test_library_api_lists_series_issues(tmp_path: Path) -> None:
     from bookai.web.server import create_app
     from bookai.web.settings import WebSettings
 
-    _single(tmp_path / "a", '[library]\ncollection = "S"\nvolume = 1\n')
-    _single(tmp_path / "b", '[library]\ncollection = "S"\nvolume = 1\n')
+    _single(tmp_path / "s" / "a", '[library]\ncollection = "S"\nvolume = 1\n')
+    _single(tmp_path / "s" / "b", '[library]\ncollection = "S"\nvolume = 1\n')
     issues = TestClient(create_app(WebSettings(books_root=tmp_path))).get("/api/library/series-issues").json()
-    assert issues == [{"level": "erreur", "series": "S", "message": "rang 1 en double : a, b"}]
+    assert issues == [{"level": "erreur", "series": "S", "message": "rang 1 en double : s/a, s/b"}]
 
 
 # --- migration -------------------------------------------------------------------------------

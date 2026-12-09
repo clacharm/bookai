@@ -160,13 +160,22 @@ def _symlink_or_fallback(src: Path, dest: Path, fallback: str) -> str:
     return "fallback"
 
 
+def find_shared(root: Path) -> Path:
+    """``_shared`` du premier dossier parent qui en a un (livre rangé dans un dossier de série,
+    dans ``Pedagogie/<niveau>/<diplôme>``…) ; à défaut ``root.parent / "_shared"``."""
+    for ancestor in root.absolute().parents:
+        if (ancestor / "_shared").is_dir():
+            return ancestor / "_shared"
+    return root.parent / "_shared"
+
+
 def generate_livre_standard(root: Path, params: dict[str, Any]) -> None:
     """Crée un livre conforme à la convention Mes_Livres."""
     from bookai.templates.registry import GITIGNORE, _git_init
 
     name = params.get("name") or root.name
     language = params.get("language", "fr")
-    shared = root.parent / "_shared"
+    shared = find_shared(root)
 
     # --- Arborescence plate ---
     for d in ("chapitres", "figures", "annexes", "frontmatter", "backmatter", "specs", "build"):

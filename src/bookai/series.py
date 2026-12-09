@@ -250,6 +250,9 @@ def check_series(root: Path) -> list[SeriesIssue]:
         words = sorted({m.word for m in members})
         if len(words) > 1:
             issues.append(SeriesIssue("avertissement", name, f"mots de rang différents : {', '.join(words)}"))
+    from bookai.series_layout import misplaced
+
+    issues.extend(SeriesIssue(i.level, i.series, i.message) for i in misplaced(root))
     return issues
 
 

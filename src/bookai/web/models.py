@@ -335,6 +335,7 @@ class SocleUpdateResponse(BaseModel):
     restored: list[ProjectOpModel] = Field(default_factory=list)
     inventory_updated: bool = False
     remotes: list[ProjectOpModel] = Field(default_factory=list)  # « origin » alignés sur l'inventaire
+    relocated: list[ProjectOpModel] = Field(default_factory=list)  # clones déplacés (rangement en série)
 
 
 class SoclePullAllResponse(BaseModel):
@@ -375,3 +376,4 @@ class StartupSyncResponse(BaseModel):
     inventory: GitResultModel | None = None
     error: str | None = None
     remotes: list[ProjectOpModel] = Field(default_factory=list)
+    relocated: list[ProjectOpModel] = Field(default_factory=list)

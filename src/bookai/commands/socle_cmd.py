@@ -73,8 +73,12 @@ def update_cmd(books_root: Path = _ROOT) -> None:
         console.print(f"{mark} socle : {socle.pull_summary(report.socle)}")
     else:
         console.print("  socle : pas de branche suivie, pas de pull")
+    failures = 0
+    if report.relocated:
+        console.print(f"{len(report.relocated)} projet(s) déplacé(s) au chemin de l'inventaire")
+        failures += _print_ops(report.relocated)
     console.print(f"{len(report.restored)} projet(s) à restaurer")
-    failures = _print_ops(report.restored)
+    failures += _print_ops(report.restored)
     console.print(f"{socle.INVENTORY_FILE} : " + ("mis à jour" if report.inventory_updated else "déjà à jour"))
     if failures:
         raise typer.Exit(code=1)

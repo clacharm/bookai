@@ -31,6 +31,7 @@ class StartupSync:
     inventory: gitops.GitResult | None = None  # commit + push de projets.tsv
     error: str | None = None
     remotes: list[ProjectOp] = field(default_factory=list)  # « origin » alignés sur l'inventaire
+    relocated: list[ProjectOp] = field(default_factory=list)  # clones déplacés au chemin de l'inventaire
 
 
 _state = StartupSync()
@@ -81,6 +82,7 @@ def _run(books_root: Path) -> None:
             report.inventory_updated,
             inv,
             remotes=report.remotes,
+            relocated=report.relocated,
         )
         n = sum(1 for o in report.restored if o.success)
         logger.info(

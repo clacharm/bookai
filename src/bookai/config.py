@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 from typing import Any, Literal
@@ -156,6 +157,8 @@ class LibraryConfig(BaseModel):
     volume: int | None = Field(default=None, ge=0)
     # Mot du rang (« Tome » par défaut, « Volume », « Livre »…)
     volume_word: str | None = None
+    # Dossier de la série sur disque (vaut pour toute la série) ; sinon dérivé du nom de la série
+    series_dir: str | None = None
     # Version étudiant du volume relié : PDF (relatif au projet) et tâche [tasks] qui le produit
     student_pdf: str | None = None
     student_task: str | None = None
@@ -165,6 +168,13 @@ class LibraryConfig(BaseModel):
     def _student_relative(cls, value: str | None) -> str | None:
         if value is not None and (not value.strip() or Path(value).is_absolute() or ".." in Path(value).parts):
             raise ValueError(f"chemin relatif attendu : {value!r}")
+        return value
+
+    @field_validator("series_dir")
+    @classmethod
+    def _series_dir(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]*", value):
+            raise ValueError(f"nom de dossier simple attendu (lettres, chiffres, _ . -) : {value!r}")
         return value
 
     @field_validator("volume_word")
