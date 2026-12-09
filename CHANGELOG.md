@@ -4,6 +4,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.6.2] — 2026-12-09
+
+### Modifié
+
+- Lecteur PDF : l'infobulle d'aide à la navigation (flèches, molette, balayage) ne s'affiche plus ; les commandes restent actives.
+
 ## [1.6.1] — 2026-12-09
 
 ### Ajouté
