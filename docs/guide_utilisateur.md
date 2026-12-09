@@ -605,6 +605,28 @@ Mes_Livres/linux/linux_os_libres/        dépôt multi-volume (tome-1-origines/�
   seul dépôt multi-volume : nouveau dossier `tome-N-<titre>` dans le dépôt et entrée
   `volumes` (rien n'est commité) ; sinon nouveau dépôt dans le dossier de série.
 
+**Consignes en cascade.** Chaque niveau a son dossier `specs/` et s'ajoute aux précédents,
+du plus général au plus particulier ; on ne recopie rien plus bas :
+
+1. commun : `_shared/specification_*.md` ;
+2. collection : `maths/specs/` ;
+3. sous-collection : `maths/algebre/specs/` ;
+4. livre : `<projet>/specs/` ;
+5. tome : `<projet>/<tome>/specs/`.
+
+- Les `specs/` des dossiers de collection sont versionnés par le **socle** (bloc généré du
+  `.gitignore`, avec le marqueur `.bookai-serie`) : ils suivent sur toutes les machines.
+- `bookai series new` crée `specs/consignes.md` à chaque niveau de collection, depuis
+  `_shared/modele_consignes_collection.md`.
+- `bookai consignes [dossier]` liste les consignes d'un livre ou d'un tome ; `--contenu` les
+  assemble en un seul texte.
+- Agents (Claude, Codex) : une section générée de `AGENTS.md` liste les consignes héritées
+  (chemins, pas de copie) ; `CLAUDE.md` l'importe (`@AGENTS.md`), ou reçoit la même section
+  s'il a son propre texte. `bookai consignes --maj [--commit]` met à jour le `.gitignore` du
+  socle et ces fichiers dans tous les livres (et les commite seuls, puis pousse).
+- Page **Specs** d'un livre : encart « Consignes en cascade » (collection, sous-collection,
+  tomes).
+
 **Sous-collections.** Une grande collection (« Mathématiques », 40 tomes et plus) se
 découpe en sous-collections, chacune une série ordinaire qui déclare sa collection mère :
 

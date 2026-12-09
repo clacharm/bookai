@@ -19,6 +19,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
   et dans l'OPF (`belongs-to-collection` de type `set`), rangement
   `<collection mère>/<sous-collection>/<projet>`, encart « Mère › Sous-collection » dans la
   bibliothèque, `bookai series new --parent`.
+- Consignes en cascade : `specs/` à chaque niveau (`_shared` → collection → sous-collection →
+  livre → tome), `specs/` des collections versionnés par le socle (liste blanche générée du
+  `.gitignore`), `bookai consignes [--contenu]`, `bookai consignes --maj [--commit]`
+  (section générée de `AGENTS.md`/`CLAUDE.md`), encart dans la page Specs, `series new` crée
+  les `specs/` de collection.
 
 ### Modifié
 

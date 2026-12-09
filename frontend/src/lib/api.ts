@@ -588,9 +588,28 @@ export interface SpecCategory {
   entries: SpecEntry[];
 }
 
+/** Fichier d'un niveau de consignes (chemin relatif à la racine des livres). */
+export interface SpecLevelFile {
+  path: string;
+  /** Relatif au projet (tome) : ouvrable dans l'éditeur */
+  project_file: string | null;
+  /** Texte joint pour les consignes de collection (hors du projet) */
+  content: string | null;
+}
+
+/** Niveau de consignes : collection, sous-collection ou tome. */
+export interface SpecLevel {
+  kind: "collection" | "sous-collection" | "tome" | string;
+  label: string;
+  directory: string;
+  files: SpecLevelFile[];
+}
+
 export interface SpecsResponse {
   categories: SpecCategory[];
   missing_required: string[];
+  /** Consignes héritées des collections, puis celles des tomes */
+  levels?: SpecLevel[];
 }
 
 export async function fetchSpecs(slug: string): Promise<SpecsResponse> {

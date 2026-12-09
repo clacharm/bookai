@@ -115,6 +115,10 @@ def _publish(root: Path, created: list[Path], remote: bool) -> None:
                 f"  {mark} {escape(rel)} : dépôt distant " + ("créé" if r.success else f"non créé ({escape(why)})")
             )
     if socle.is_socle(root):
+        specs = socle.publish_collection_specs(root, "consignes : specs/ des nouvelles collections")
+        if specs is not None:
+            mark = "[green]✓[/green]" if specs.success else "[yellow]![/yellow]"
+            console.print(f"{mark} socle : {escape(specs.output)}")
         inv = socle.publish_inventory(root, f"inventaire : {len(created)} projet(s) de série")
         if inv is not None:
             console.print(

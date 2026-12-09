@@ -17,6 +17,8 @@ indicateur « manquant » pour le noyau impose.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -48,9 +50,57 @@ class SpecCategory(BaseModel):
     entries: list[SpecEntry] = Field(default_factory=list)
 
 
+class LevelFile(BaseModel):
+    path: str  # relatif à la racine des livres
+    project_file: str | None = None  # relatif au projet (tome : ouvrable dans l'éditeur)
+    content: str | None = None  # consignes de collection (hors du projet) : texte joint
+
+
+class SpecLevel(BaseModel):
+    """Niveau de consignes hérité (collection, sous-collection) ou propre à un tome."""
+
+    kind: str
+    label: str
+    directory: str
+    files: list[LevelFile] = Field(default_factory=list)
+
+
 class SpecsResponse(BaseModel):
     categories: list[SpecCategory] = Field(default_factory=list)
     missing_required: list[str] = Field(default_factory=list)
+    levels: list[SpecLevel] = Field(default_factory=list)
+
+
+_MAX_CONTENT = 200_000
+
+
+def _levels(books_root: Path, project_dir: Path) -> list[SpecLevel]:
+    """Collection, sous-collection, puis chaque tome (projet multi-volume)."""
+    from bookai import consignes
+    from bookai.config import load_book_toml
+
+    root, project_dir = books_root.resolve(), project_dir.resolve()
+    cfg = load_book_toml(project_dir / "book.toml")
+    tomes = cfg.structure.volume_dirs if cfg.structure.mode == "multi-volume" else []
+    found = [lv for lv in consignes.levels(root, project_dir) if lv.kind in ("collection", "sous-collection")]
+    found += [consignes.levels(root, project_dir, t)[-1] for t in tomes]
+    out: list[SpecLevel] = []
+    for lv in found:
+        files: list[LevelFile] = []
+        for f in lv.files:
+            f = f.resolve()
+            inside = f.is_relative_to(project_dir)
+            files.append(
+                LevelFile(
+                    path=f.relative_to(root).as_posix(),
+                    project_file=f.relative_to(project_dir).as_posix() if inside else None,
+                    content=None if inside else f.read_text(encoding="utf-8", errors="replace")[:_MAX_CONTENT],
+                )
+            )
+        out.append(
+            SpecLevel(kind=lv.kind, label=lv.label, directory=lv.directory.relative_to(root).as_posix(), files=files)
+        )
+    return out
 
 
 # (label, nom de fichier dans specs/, requis)
@@ -143,4 +193,6 @@ def list_specs(
             )
         categories.append(SpecCategory(id=cat_id, title=title, entries=entries))
 
-    return SpecsResponse(categories=categories, missing_required=missing)
+    return SpecsResponse(
+        categories=categories, missing_required=missing, levels=_levels(settings.books_root, project_dir)
+    )

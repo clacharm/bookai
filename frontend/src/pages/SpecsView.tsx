@@ -46,6 +46,52 @@ export default function SpecsView() {
         </div>
       )}
 
+      {data && (data.levels ?? []).length > 0 && (
+        <section className="mb-6">
+          <h2 className="font-semibold text-slate-800 mb-1">🧭 Consignes en cascade</h2>
+          <p className="text-xs text-slate-500 mb-2">
+            Chaque niveau s'ajoute aux précédents : <code className="font-mono">_shared</code> →
+            collection → sous-collection → livre → tome. Liste complète :{' '}
+            <code className="font-mono">bookai consignes</code>.
+          </p>
+          <div className="space-y-2">
+            {(data.levels ?? []).map((lv) => (
+              <div key={lv.kind + lv.directory} className="rounded border border-amber-200 bg-amber-50/50 px-3 py-2">
+                <div className="flex items-baseline gap-2 text-sm">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded uppercase tracking-wide bg-amber-100 text-amber-800">
+                    {lv.kind}
+                  </span>
+                  <span className="font-medium text-slate-800">{lv.label}</span>
+                  <span className="font-mono text-xs text-slate-400">{lv.directory}/</span>
+                </div>
+                {lv.files.length === 0 && <p className="mt-1 text-xs text-slate-400">aucune consigne</p>}
+                <ul className="mt-1 space-y-1">
+                  {lv.files.map((f) => (
+                    <li key={f.path} className="text-sm">
+                      {f.project_file ? (
+                        <Link
+                          to={`/projects/${slug}/docs?file=${encodeURIComponent(f.project_file)}`}
+                          className="font-mono text-xs text-blue-700 hover:underline"
+                        >
+                          {f.project_file}
+                        </Link>
+                      ) : (
+                        <details>
+                          <summary className="cursor-pointer font-mono text-xs text-slate-700">{f.path}</summary>
+                          <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-white p-2 text-xs text-slate-700">
+                            {f.content}
+                          </pre>
+                        </details>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {data && (
         <div className="space-y-6">
           {data.categories.map((cat) => (

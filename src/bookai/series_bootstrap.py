@@ -8,6 +8,7 @@ l'affaire de l'appelant (réseau).
 
 from __future__ import annotations
 
+import contextlib
 import shutil
 from pathlib import Path
 
@@ -47,6 +48,51 @@ def _set_library(
     book_toml.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
 
+SPECS_TEMPLATE = "modele_consignes_collection.md"
+FALLBACK_SPECS = """# Consignes de la {kind} « {name} »
+
+> Consignes communes à tous les tomes de la {kind}. Elles s'ajoutent aux spécifications de
+> `_shared/` et aux consignes des niveaux au-dessus ; les `specs/` des livres et des tomes les
+> précisent. Ne pas les recopier plus bas.
+
+## Public et niveau
+
+## Ligne éditoriale et ton
+
+## Notations et conventions
+
+## Structure d'un tome (chapitres, exercices, encadrés)
+
+## Figures, schémas et code
+
+## Vocabulaire imposé
+"""
+
+
+def create_specs(folder: Path, name: str, kind: str) -> Path | None:
+    """``<dossier de collection>/specs/consignes.md`` depuis le modèle de ``_shared`` (s'il manque)."""
+    target = folder / "specs" / "consignes.md"
+    if (folder / "specs").is_dir():
+        return None
+    from bookai.consignes import _books_root
+
+    try:
+        template = _books_root(folder) / "_shared" / SPECS_TEMPLATE
+    except BookaiError:
+        template = Path("/nonexistent")
+    text = template.read_text(encoding="utf-8") if template.is_file() else FALLBACK_SPECS
+    target.parent.mkdir(parents=True)
+    target.write_text(text.replace("{kind}", kind).replace("{name}", name), encoding="utf-8")
+    return target
+
+
+def _agent_files(project_dir: Path) -> None:
+    from bookai.consignes import _books_root, write_agent_files
+
+    with contextlib.suppress(BookaiError):
+        write_agent_files(_books_root(project_dir), project_dir)
+
+
 def _git_init(project_dir: Path, message: str) -> None:
     from bookai import gitops
 
@@ -66,6 +112,7 @@ def _new_book(
     target.mkdir(parents=True)
     generate_livre_standard(target, {"name": title, "git_init": False})
     _set_library(target / "book.toml", series, rank, series_dir, parent)
+    _agent_files(target)
     if git:
         _git_init(target, f"Création de « {title} », {series} – tome {rank} (bookai)")
     return target
@@ -121,6 +168,8 @@ def create_series(
     mark(folder, series)
     if parent_info:
         mark(folder.parent, parent_info[0])
+        create_specs(folder.parent, parent_info[0], "collection")
+    create_specs(folder, series, "sous-collection" if parent_info else "collection")
     if one_repo:
         return [_new_multi_volume(targets[0], series, wanted, folder_name, git=git, parent=parent_info)]
     return [
@@ -167,6 +216,7 @@ def _new_multi_volume(
 
     (repo / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
     (repo / "README.md").write_text(f"# {series}\n\nSérie de {len(dirs)} tomes créée via bookai.\n", encoding="utf-8")
+    _agent_files(repo)
     if git:
         _git_init(repo, f"Création de la série « {series} », {len(dirs)} tomes (bookai)")
     return repo
@@ -223,4 +273,5 @@ def _add_tome(repo: Path, rank: int, title: str | None) -> Path:
     entry.update({"dir": directory, "volume": rank})
     doc["structure"]["volumes"].append(entry)
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    _agent_files(repo)  # la liste des tomes figure dans AGENTS.md
     return target

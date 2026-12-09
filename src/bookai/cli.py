@@ -10,6 +10,7 @@ import typer
 from bookai.commands.analyze_cmd import analyze_app
 from bookai.commands.compile_all_cmd import compile_all_cmd
 from bookai.commands.compile_cmd import compile_cmd
+from bookai.commands.consignes_cmd import consignes_cmd
 from bookai.commands.correct_cmd import correct
 from bookai.commands.export_cmd import export_app
 from bookai.commands.git_cmds import check_clean, snapshot
@@ -56,6 +57,7 @@ app.command("sync-config")(sync_config)
 app.command()(reformulate)
 app.command()(serve)
 app.command("import-epub")(import_epub_cmd)
+app.command("consignes")(consignes_cmd)
 app.add_typer(open_app, name="open")
 app.add_typer(analyze_app, name="analyze")
 app.add_typer(export_app, name="export")
