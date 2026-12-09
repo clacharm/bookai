@@ -299,3 +299,29 @@ def test_series_file_and_opf_carry_the_parent_collection(tmp_path: Path) -> None
     assert '<meta name="calibre:series" content="Algèbre"/>' in once
     twice, _ = set_metadata(once, "T", ("Algèbre", "3"), "Mathématiques")
     assert twice == once
+
+
+@pytest.mark.api
+def test_library_orders_sub_collections_by_their_rank(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from bookai.web.server import create_app
+    from bookai.web.settings import WebSettings
+
+    _book(tmp_path, "z_isole", "")
+    _book(tmp_path, "a1", _sub("Au-delà", "Mathématiques", 1) + "collection_rank = 3\n")
+    _book(tmp_path, "f1", _sub("Fondements", "Mathématiques", 1) + "collection_rank = 2\n")
+    _book(tmp_path, "p1", _sub("Premiers pas", "Mathématiques", 1) + "collection_rank = 1\n")
+    _book(tmp_path, "e1", _sub("Énigmes", "Mathématiques", 1))  # sans rang : après les rangées
+    cards = TestClient(create_app(WebSettings(books_root=tmp_path))).get("/api/library").json()
+    maths = [c["collection"] for c in cards if c["parent_collection"] == "Mathématiques"]
+    assert maths == ["Premiers pas", "Fondements", "Au-delà", "Énigmes"]
+    assert [c["collection_rank"] for c in cards if c["parent_collection"]] == [1, 2, 3, None]
+
+
+@pytest.mark.unit
+def test_volumes_of_a_sub_collection_must_share_their_rank(tmp_path: Path) -> None:
+    _book(tmp_path, "a", _sub("Algèbre", "Mathématiques", 1) + "collection_rank = 1\n")
+    _book(tmp_path, "b", _sub("Algèbre", "Mathématiques", 2) + "collection_rank = 2\n")
+    issues = [(i.level, i.series, i.message) for i in series.check_series(tmp_path)]
+    assert ("erreur", "Algèbre", "collection_rank différents dans la sous-collection : 1, 2") in issues

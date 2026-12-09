@@ -45,6 +45,7 @@ class BookCard(BaseModel):
     volume_dir: str | None = None
     collection: str | None = None
     parent_collection: str | None = None  # collection mère d'une sous-collection
+    collection_rank: int | None = None  # rang de la sous-collection dans sa collection mère
     volume: int | None = None  # rang de tri dans la collection
     volume_label: str | None = None  # « Tome 3 »
     group: str | None
@@ -90,6 +91,7 @@ def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]
                     volume_label=book.volume_label,
                     group=group,
                     parent_collection=book.parent_collection,
+                    collection_rank=book.collection_rank,
                     kind=book.kind,
                     title=book.title,
                     subtitle=book.subtitle,
@@ -102,16 +104,21 @@ def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]
                     student_pdf=book.student_pdf,
                 )
             )
+
     # Les tomes d'une collection se suivent (ordre des tomes) ; un livre isolé se classe par son titre.
-    return sorted(
-        cards,
-        key=lambda c: (
+    # Dans une collection mère, les sous-collections suivent leur rang, puis l'ordre alphabétique.
+    def key(c: BookCard) -> tuple[str, int, int, str, int, str]:
+        ranked = c.parent_collection is not None and c.collection_rank is not None
+        return (
             (c.parent_collection or c.collection or c.title).casefold(),
+            0 if ranked or not c.parent_collection else 1,
+            c.collection_rank if ranked and c.collection_rank is not None else 0,
             (c.collection or "").casefold() if c.parent_collection else "",
             c.volume if c.volume is not None else 0,
             c.title.casefold(),
-        ),
-    )
+        )
+
+    return sorted(cards, key=key)
 
 
 def split_id(book_id: str) -> tuple[str, str | None]:

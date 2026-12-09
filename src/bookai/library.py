@@ -70,6 +70,7 @@ class LibraryBook:
     has_cover: bool
     collection: str | None = None
     parent_collection: str | None = None  # collection mère d'une sous-collection
+    collection_rank: int | None = None  # rang de la sous-collection dans sa collection mère
     volume: int | None = None  # rang dans la collection (tri)
     volume_label: str | None = None  # « Tome 3 », « Livre 1 »…
     volume_dir: str | None = None  # dossier du tome dans un projet multi-volume
@@ -308,6 +309,7 @@ def _book(project_dir: Path, cfg: BookaiConfig, volume_dir: Path | None = None) 
         has_cover=has_cover,
         collection=cfg.library.collection,
         parent_collection=cfg.library.parent_collection or None,
+        collection_rank=cfg.library.collection_rank,
         volume=cfg.library.volume,
         volume_label=f"{cfg.library.volume_word or 'Tome'} {cfg.library.volume}"
         if cfg.library.volume is not None

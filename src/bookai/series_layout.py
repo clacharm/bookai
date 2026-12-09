@@ -125,6 +125,7 @@ class Member:
     series_dir: str | None
     parent: str | None
     parent_dir: str | None
+    collection_rank: int | None = None
 
 
 def _members(root: Path) -> list[Member]:
@@ -139,7 +140,16 @@ def _members(root: Path) -> list[Member]:
         series = project_series(cfg)
         if series is not None:
             lib = cfg.library
-            out.append(Member(project_dir, series, lib.series_dir, lib.parent_collection or None, lib.parent_dir))
+            out.append(
+                Member(
+                    project_dir,
+                    series,
+                    lib.series_dir,
+                    lib.parent_collection or None,
+                    lib.parent_dir,
+                    lib.collection_rank,
+                )
+            )
     return out
 
 
@@ -171,6 +181,10 @@ def folder_names(members: list[Member]) -> tuple[dict[str, str], dict[str, str],
         dirs = {m.series_dir for m in ms if m.series_dir}
         ok, found = _single(dirs, "series_dir différents dans la série", series, issues)
         same_parent, _ = _single({m.parent for m in ms if m.parent}, "collections mères différentes", series, issues)
+        ranks = {str(m.collection_rank) for m in ms if m.collection_rank is not None}
+        _single(
+            ranks, "collection_rank différents dans la sous-collection", series, issues
+        )  # ne bloque pas le rangement
         if not (ok and same_parent):
             continue
         series_dirs[series] = found or default_series_dir(series)

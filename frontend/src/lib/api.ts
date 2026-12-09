@@ -1208,6 +1208,8 @@ export interface BookCard {
   collection: string | null;
   /** Collection mère d'une sous-collection (« Mathématiques » pour « Algèbre ») */
   parent_collection?: string | null;
+  /** Rang de la sous-collection dans sa collection mère (ordre de la bibliothèque) */
+  collection_rank?: number | null;
   /** Rang de tri dans la collection */
   volume: number | null;
   /** « Tome 3 » */

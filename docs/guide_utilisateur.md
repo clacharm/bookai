@@ -635,6 +635,7 @@ découpe en sous-collections, chacune une série ordinaire qui déclare sa colle
 collection = "Algèbre"               # la sous-collection : rang et titre publié
 parent_collection = "Mathématiques"  # collection mère
 parent_dir = "maths"                 # facultatif : dossier de la collection mère
+collection_rank = 2                  # facultatif : rang de la sous-collection dans la mère
 ```
 
 - Rang **dans la sous-collection** ; titre publié « Groupes et anneaux – Algèbre – Tome 3 ».
@@ -645,11 +646,14 @@ parent_dir = "maths"                 # facultatif : dossier de la collection mè
   pour un dépôt multi-volume par sous-collection). `parent_dir` déclaré par un volume vaut
   pour toute la collection mère ; deux valeurs différentes, ou deux collections mères dans
   une même série, sont des erreurs (`bookai series check`).
-- Bibliothèque : les sous-collections d'une même collection se suivent, encart titré
-  « Mathématiques › Algèbre ».
+- Bibliothèque : la collection mère forme un encadré autour de ses sous-collections, qui se
+  suivent par `collection_rank` (puis par ordre alphabétique, les sous-collections sans rang
+  en dernier) ; tous les tomes d'une sous-collection déclarent le même rang (`bookai series
+  check`). Encadrés repliés par défaut ; ▸ les déplie, l'état est gardé, et une recherche
+  déplie tout.
 - Création : `bookai series new "Algèbre" --parent "Mathématiques" --parent-dir maths
-  --un-depot --tomes 12` ; les sous-collections suivantes reprennent le dossier de la
-  collection mère.
+  --un-depot --tomes 12 --rang-collection 1` ; les sous-collections suivantes reprennent le
+  dossier de la collection mère.
 
 ### 6.3 EPUB
 

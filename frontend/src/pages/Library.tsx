@@ -58,6 +58,18 @@ function parentGroups(runs: Run[]): RunGroup[] {
   return groups;
 }
 
+/** Encadrés de collection dépliés (repliés par défaut), gardés d'une visite à l'autre. */
+const EXPANDED_KEY = "bookai.library.expanded";
+
+function loadExpanded(): Set<string> {
+  try {
+    const raw = localStorage.getItem(EXPANDED_KEY);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
 function defaultFormat(book: BookCard): BookFormat | null {
   return FORMATS.find((f) => book.formats[f]) ?? null;
 }
@@ -372,6 +384,21 @@ export default function Library() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(loadExpanded);
+  // pendant une recherche, tout est déplié : aucun résultat caché dans un encadré replié
+  const isOpen = (key: string) => query.trim() !== "" || expanded.has(key);
+  const toggleOpen = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      try {
+        localStorage.setItem(EXPANDED_KEY, JSON.stringify([...next]));
+      } catch {
+        /* stockage indisponible : l'état reste en mémoire */
+      }
+      return next;
+    });
   const [kwText, setKwText] = useState("");
   const bulk = useBulkKeywords();
   const exporter = useExportToBooks();
@@ -743,13 +770,34 @@ export default function Library() {
                        un seul élément. */
                     <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
                       {parentGroups(collectionRuns(items)).map((group) => {
-                        const renderRun = (run: Run, nested: boolean) =>
-                        run[0].collection ? (
+                        const renderRun = (run: Run, nested: boolean) => {
+                          if (!run[0].collection)
+                            return (
+                              <BookTile
+                                key={run[0].id}
+                                book={run[0]}
+                                selecting={selecting}
+                                selected={selected.has(run[0].id)}
+                                onToggle={() => toggle(run[0].id)}
+                                inBooks={inBooks[run[0].id]}
+                              />
+                            );
+                          const key = `c:${run[0].collection}`;
+                          const open = isOpen(key);
+                          return (
                           <div
                             key={run[0].id}
-                            className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 pb-4 pt-2"
+                            className={`rounded-lg border border-amber-200 bg-amber-50/60 px-4 pt-2 ${open ? "pb-4" : "pb-2"}`}
                           >
-                            <h3 className="mb-3 text-sm font-semibold text-slate-700">
+                            <h3 className={`text-sm font-semibold text-slate-700 ${open ? "mb-3" : ""}`}>
+                              <button
+                                type="button"
+                                onClick={() => toggleOpen(key)}
+                                aria-expanded={open}
+                                title={open ? "Replier" : "Déplier"}
+                                className="text-left hover:text-slate-900"
+                              >
+                              <span className="mr-1 inline-block w-3 text-slate-400">{open ? "▾" : "▸"}</span>
                               📚 {!nested && run[0].parent_collection && (
                                 <span className="font-normal text-slate-500">{run[0].parent_collection} › </span>
                               )}
@@ -757,7 +805,10 @@ export default function Library() {
                               <span className="ml-2 font-normal text-slate-500">
                                 {run.length} tome{run.length > 1 ? "s" : ""}
                               </span>
+                              </button>
                             </h3>
+                            {open && (
+                            <>
                             <SeriesWarnings
                               issues={seriesIssues?.get(run[0].collection) ?? []}
                             />
@@ -773,17 +824,11 @@ export default function Library() {
                                 />
                               ))}
                             </div>
+                            </>
+                            )}
                           </div>
-                        ) : (
-                          <BookTile
-                            key={run[0].id}
-                            book={run[0]}
-                            selecting={selecting}
-                            selected={selected.has(run[0].id)}
-                            onToggle={() => toggle(run[0].id)}
-                            inBooks={inBooks[run[0].id]}
-                          />
-                        );
+                          );
+                        };
                         /* Collection mère : un encadré autour de ses
                            sous-collections, elles-mêmes en encarts. */
                         const parent = group[0][0].collection
@@ -791,22 +836,44 @@ export default function Library() {
                           : null;
                         if (!parent) return renderRun(group[0], false);
                         const tomes = group.reduce((n, r) => n + r.length, 0);
+                        const pkey = `p:${parent}`;
+                        const popen = isOpen(pkey);
                         return (
                           <div
                             key={`parent-${group[0][0].id}`}
-                            className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/40 px-4 pb-4 pt-2"
+                            className={`rounded-xl border-2 border-indigo-200 bg-indigo-50/40 px-4 pt-2 ${popen ? "w-full pb-4" : "pb-2"}`}
                           >
-                            <h3 className="mb-3 text-base font-semibold text-indigo-900">
+                            <h3 className={`text-base font-semibold text-indigo-900 ${popen ? "mb-3" : ""}`}>
+                              <button
+                                type="button"
+                                onClick={() => toggleOpen(pkey)}
+                                aria-expanded={popen}
+                                title={popen ? "Replier" : "Déplier"}
+                                className="text-left hover:text-indigo-700"
+                              >
+                              <span className="mr-1 inline-block w-3 text-indigo-300">{popen ? "▾" : "▸"}</span>
                               🗂️ {parent}
                               <span className="ml-2 text-sm font-normal text-slate-500">
                                 {group.length} sous-collection{group.length > 1 ? "s" : ""}
                                 {" · "}
                                 {tomes} tome{tomes > 1 ? "s" : ""}
                               </span>
+                              </button>
                             </h3>
-                            <div className="flex flex-wrap items-start gap-x-6 gap-y-6">
-                              {group.map((run) => renderRun(run, true))}
-                            </div>
+                            {popen ? (
+                              <div className="flex flex-wrap items-start gap-x-6 gap-y-6">
+                                {group.map((run) => renderRun(run, true))}
+                              </div>
+                            ) : (
+                              <ul className="ml-4 mt-1 space-y-0.5 text-xs text-slate-600">
+                                {group.map((run) => (
+                                  <li key={run[0].id}>
+                                    📚 {run[0].collection}
+                                    <span className="ml-1 text-slate-400">({run.length})</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </div>
                         );
                       })}

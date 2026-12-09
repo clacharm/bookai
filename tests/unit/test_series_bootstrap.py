@@ -145,3 +145,17 @@ def test_new_sub_collection_goes_under_its_parent(root: Path) -> None:
     assert other.relative_to(root).as_posix() == "maths/analyse/suites"  # parent_dir repris de la collection
     assert series_layout.plan(root).moves == []
     assert series.check_series(root) == []
+
+
+@pytest.mark.unit
+def test_collection_rank_written_and_kept_by_ajouter(root: Path) -> None:
+    [repo] = series_bootstrap.create_series(
+        root, "Algèbre", count=2, one_repo=True, parent="Mathématiques", collection_rank=3, git=False
+    )
+    assert load_book_toml(repo / "book.toml").library.collection_rank == 3
+    [single] = series_bootstrap.create_series(
+        root, "Analyse", count=1, parent="Mathématiques", collection_rank=1, git=False
+    )
+    added = series_bootstrap.add_volume(root, "Analyse", git=False)
+    assert load_book_toml(added / "book.toml").library.collection_rank == 1
+    assert load_book_toml(single / "book.toml").library.collection_rank == 1

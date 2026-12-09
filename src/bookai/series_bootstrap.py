@@ -31,8 +31,11 @@ def _folder_names(series_dir: str, titles: list[str | None]) -> list[str]:
     return names
 
 
+ParentInfo = tuple[str, str, int | None]  # collection mère, son dossier, rang de la sous-collection
+
+
 def _set_library(
-    book_toml: Path, series: str, volume: int | None, series_dir: str, parent: tuple[str, str] | None = None
+    book_toml: Path, series: str, volume: int | None, series_dir: str, parent: ParentInfo | None = None
 ) -> None:
     doc = tomlkit.parse(book_toml.read_text(encoding="utf-8"))
     library = doc.get("library")
@@ -44,7 +47,9 @@ def _set_library(
         library["volume"] = volume
     library["series_dir"] = series_dir
     if parent is not None:
-        library["parent_collection"], library["parent_dir"] = parent
+        library["parent_collection"], library["parent_dir"] = parent[0], parent[1]
+        if parent[2] is not None:
+            library["collection_rank"] = parent[2]
     book_toml.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
 
@@ -107,7 +112,7 @@ def _new_book(
     series_dir: str,
     *,
     git: bool,
-    parent: tuple[str, str] | None = None,
+    parent: ParentInfo | None = None,
 ) -> Path:
     target.mkdir(parents=True)
     generate_livre_standard(target, {"name": title, "git_init": False})
@@ -134,6 +139,7 @@ def create_series(
     git: bool = True,
     parent: str | None = None,
     parent_dir: str | None = None,
+    collection_rank: int | None = None,
 ) -> list[Path]:
     """Crée la série ``series`` et ses tomes ; renvoie les dossiers des projets créés.
 
@@ -141,12 +147,16 @@ def create_series(
     le dossier de la collection mère déjà déclaré par une autre sous-collection est repris.
     """
     root = root.resolve()
-    parent_info: tuple[str, str] | None = None
+    parent_info: ParentInfo | None = None
     if parent:
         known = {m.parent_dir for m in _members(root) if m.parent == parent and m.parent_dir}
         if parent_dir and known and parent_dir not in known:
             raise BookaiError(f"la collection « {parent} » est déjà rangée dans {', '.join(sorted(known))}")
-        parent_info = (parent, parent_dir or next(iter(sorted(known)), None) or default_series_dir(parent))
+        parent_info = (
+            parent,
+            parent_dir or next(iter(sorted(known)), None) or default_series_dir(parent),
+            collection_rank,
+        )
     if _series_exists(root, series):
         raise BookaiError(f"la série « {series} » existe déjà : bookai series ajouter pour un nouveau tome")
     wanted: list[str | None] = list(titles) if titles else [None] * (count or 1)
@@ -185,7 +195,7 @@ def _new_multi_volume(
     series_dir: str,
     *,
     git: bool,
-    parent: tuple[str, str] | None = None,
+    parent: ParentInfo | None = None,
 ) -> Path:
     """Un dépôt, un dossier ``tome-N`` par tome (livre standard), book.toml multi-volume."""
     width = 2 if len(titles) > 9 else 1
@@ -253,7 +263,9 @@ def add_volume(root: Path, series: str, *, title: str | None = None, git: bool =
         raise BookaiError(f"le dossier existe déjà : {target}")
     folder.mkdir(parents=True, exist_ok=True)
     mark(folder, series)
-    parent = next(((m.parent, m.parent_dir or default_series_dir(m.parent)) for m in found if m.parent), None)
+    parent = next(
+        ((m.parent, m.parent_dir or default_series_dir(m.parent), m.collection_rank) for m in found if m.parent), None
+    )
     return _new_book(target, title or PLACEHOLDER_TITLE, series, rank, series_dir, git=git, parent=parent)
 
 

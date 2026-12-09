@@ -136,6 +136,9 @@ def new_cmd(
     un_depot: bool = typer.Option(False, "--un-depot", help="Un seul dépôt multi-volume au lieu d'un dépôt par tome."),
     parent: str = typer.Option(None, "--parent", help="Collection mère (sous-collection : « Mathématiques »)."),
     parent_dir: str = typer.Option(None, "--parent-dir", help="Nom court du dossier de la collection mère."),
+    rang_collection: int = typer.Option(
+        None, "--rang-collection", min=0, help="Avec --parent : rang de la sous-collection dans la collection mère."
+    ),
     remote: bool = typer.Option(True, "--remote/--no-remote", help="Créer les dépôts distants et pousser."),
     books_root: Path = _ROOT,
 ) -> None:
@@ -154,6 +157,7 @@ def new_cmd(
             one_repo=un_depot,
             parent=parent,
             parent_dir=parent_dir,
+            collection_rank=rang_collection,
         )
     except (BookaiError, ValueError) as exc:
         console.print(f"[red]{escape(str(exc))}[/red]")

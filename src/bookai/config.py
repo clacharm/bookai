@@ -162,6 +162,8 @@ class LibraryConfig(BaseModel):
     # Collection mère d'une sous-collection (« Mathématiques » pour « Algèbre ») et son dossier
     parent_collection: str | None = None
     parent_dir: str | None = None
+    # Rang de la sous-collection dans sa collection mère (ordre de la bibliothèque) ; sinon alphabétique
+    collection_rank: int | None = Field(default=None, ge=0)
     # Version étudiant du volume relié : PDF (relatif au projet) et tâche [tasks] qui le produit
     student_pdf: str | None = None
     student_task: str | None = None
