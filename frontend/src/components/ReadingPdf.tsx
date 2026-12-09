@@ -308,8 +308,7 @@ export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, t
       <a href={`${url}#page=${page}`} target="_blank" rel="noreferrer" className="text-blue-600">Lecteur système</a>
       {tools}
     </div>
-    <div ref={container} onWheel={surMolette} onScroll={surDefilement} className="flex-1 min-h-0 overflow-auto overscroll-contain bg-slate-200 p-4"
-      title="Flèches ← →, molette ou balayage à deux doigts pour changer de page">
+    <div ref={container} onWheel={surMolette} onScroll={surDefilement} className="flex-1 min-h-0 overflow-auto overscroll-contain bg-slate-200 p-4">
       {error ? <p role="alert" className="text-red-700">{error}</p> : !pdf ? <p>Chargement du PDF…</p> : null}
       <div ref={feuille} onMouseUp={surRelache} className="relative w-fit mx-auto bg-white shadow">
         <canvas ref={canvas} role="img" aria-label={`Page PDF ${page}`} />
