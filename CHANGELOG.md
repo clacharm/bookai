@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.6.1] — 2026-12-09
+
 ### Ajouté
 
 - Séries rangées sur disque (`specification_series.md` § 11) : un dossier par série
@@ -26,6 +28,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
   les `specs/` de collection.
 - Bibliothèque : une collection mère forme un encadré autour de ses sous-collections (vues
   couvertures et étagère) ; le panneau latéral « Dossiers » devient « Mots-clés ».
+- Bibliothèque : encadrés de collection et de collection mère repliables, repliés par défaut
+  (état gardé, tout déplié pendant une recherche).
+- `[library] collection_rank` : rang d'une sous-collection dans sa collection mère (ordre de
+  la bibliothèque, vérifié par `bookai series check`) ; `bookai series new --rang-collection`.
 
 ### Modifié
 
