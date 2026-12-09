@@ -130,6 +130,8 @@ def new_cmd(
     dossier: str = typer.Option(None, "--dir", help="Nom court du dossier de série ([library] series_dir)."),
     groupe: str = typer.Option("", "--groupe", help="Dossier de regroupement (ex. Pedagogie/BUT/GEII)."),
     un_depot: bool = typer.Option(False, "--un-depot", help="Un seul dépôt multi-volume au lieu d'un dépôt par tome."),
+    parent: str = typer.Option(None, "--parent", help="Collection mère (sous-collection : « Mathématiques »)."),
+    parent_dir: str = typer.Option(None, "--parent-dir", help="Nom court du dossier de la collection mère."),
     remote: bool = typer.Option(True, "--remote/--no-remote", help="Créer les dépôts distants et pousser."),
     books_root: Path = _ROOT,
 ) -> None:
@@ -139,7 +141,15 @@ def new_cmd(
     root = books_root.expanduser().resolve()
     try:
         created = series_bootstrap.create_series(
-            root, name, titles=titre or None, count=tomes or None, series_dir=dossier, group=groupe, one_repo=un_depot
+            root,
+            name,
+            titles=titre or None,
+            count=tomes or None,
+            series_dir=dossier,
+            group=groupe,
+            one_repo=un_depot,
+            parent=parent,
+            parent_dir=parent_dir,
         )
     except (BookaiError, ValueError) as exc:
         console.print(f"[red]{escape(str(exc))}[/red]")

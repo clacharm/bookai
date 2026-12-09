@@ -30,7 +30,9 @@ def _folder_names(series_dir: str, titles: list[str | None]) -> list[str]:
     return names
 
 
-def _set_library(book_toml: Path, series: str, volume: int | None, series_dir: str) -> None:
+def _set_library(
+    book_toml: Path, series: str, volume: int | None, series_dir: str, parent: tuple[str, str] | None = None
+) -> None:
     doc = tomlkit.parse(book_toml.read_text(encoding="utf-8"))
     library = doc.get("library")
     if library is None:
@@ -40,6 +42,8 @@ def _set_library(book_toml: Path, series: str, volume: int | None, series_dir: s
     if volume is not None:
         library["volume"] = volume
     library["series_dir"] = series_dir
+    if parent is not None:
+        library["parent_collection"], library["parent_dir"] = parent
     book_toml.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
 
@@ -49,17 +53,26 @@ def _git_init(project_dir: Path, message: str) -> None:
     gitops.init_with_commit(project_dir, message)
 
 
-def _new_book(target: Path, title: str, series: str, rank: int, series_dir: str, *, git: bool) -> Path:
+def _new_book(
+    target: Path,
+    title: str,
+    series: str,
+    rank: int,
+    series_dir: str,
+    *,
+    git: bool,
+    parent: tuple[str, str] | None = None,
+) -> Path:
     target.mkdir(parents=True)
     generate_livre_standard(target, {"name": title, "git_init": False})
-    _set_library(target / "book.toml", series, rank, series_dir)
+    _set_library(target / "book.toml", series, rank, series_dir, parent)
     if git:
         _git_init(target, f"Création de « {title} », {series} – tome {rank} (bookai)")
     return target
 
 
 def _series_exists(root: Path, series: str) -> bool:
-    return any(name == series for _, name, _ in _members(root))
+    return any(m.series == series for m in _members(root))
 
 
 def create_series(
@@ -72,9 +85,21 @@ def create_series(
     group: str = "",
     one_repo: bool = False,
     git: bool = True,
+    parent: str | None = None,
+    parent_dir: str | None = None,
 ) -> list[Path]:
-    """Crée la série ``series`` et ses tomes ; renvoie les dossiers des projets créés."""
+    """Crée la série ``series`` et ses tomes ; renvoie les dossiers des projets créés.
+
+    ``parent`` : collection mère (sous-collection rangée dans ``<parent_dir>/<series_dir>/``) ;
+    le dossier de la collection mère déjà déclaré par une autre sous-collection est repris.
+    """
     root = root.resolve()
+    parent_info: tuple[str, str] | None = None
+    if parent:
+        known = {m.parent_dir for m in _members(root) if m.parent == parent and m.parent_dir}
+        if parent_dir and known and parent_dir not in known:
+            raise BookaiError(f"la collection « {parent} » est déjà rangée dans {', '.join(sorted(known))}")
+        parent_info = (parent, parent_dir or next(iter(sorted(known)), None) or default_series_dir(parent))
     if _series_exists(root, series):
         raise BookaiError(f"la série « {series} » existe déjà : bookai series ajouter pour un nouveau tome")
     wanted: list[str | None] = list(titles) if titles else [None] * (count or 1)
@@ -82,7 +107,7 @@ def create_series(
     group_dir = root.joinpath(*[p for p in group.split("/") if p])
     if not group_dir.resolve().is_relative_to(root) or any(p in ("..", ".") for p in group.split("/")):
         raise BookaiError(f"dossier de regroupement invalide : {group!r}")
-    folder = group_dir / folder_name
+    folder = group_dir / parent_info[1] / folder_name if parent_info else group_dir / folder_name
     if one_repo:
         if len(wanted) < 2:
             raise BookaiError("un dépôt multi-volume demande au moins 2 tomes")
@@ -94,15 +119,25 @@ def create_series(
         raise BookaiError(f"le dossier existe déjà : {existing[0]}")
     folder.mkdir(parents=True, exist_ok=True)
     mark(folder, series)
+    if parent_info:
+        mark(folder.parent, parent_info[0])
     if one_repo:
-        return [_new_multi_volume(targets[0], series, wanted, folder_name, git=git)]
+        return [_new_multi_volume(targets[0], series, wanted, folder_name, git=git, parent=parent_info)]
     return [
-        _new_book(t, title or PLACEHOLDER_TITLE, series, rank, folder_name, git=git)
+        _new_book(t, title or PLACEHOLDER_TITLE, series, rank, folder_name, git=git, parent=parent_info)
         for rank, (t, title) in enumerate(zip(targets, wanted, strict=True), start=1)
     ]
 
 
-def _new_multi_volume(repo: Path, series: str, titles: list[str | None], series_dir: str, *, git: bool) -> Path:
+def _new_multi_volume(
+    repo: Path,
+    series: str,
+    titles: list[str | None],
+    series_dir: str,
+    *,
+    git: bool,
+    parent: tuple[str, str] | None = None,
+) -> Path:
     """Un dépôt, un dossier ``tome-N`` par tome (livre standard), book.toml multi-volume."""
     width = 2 if len(titles) > 9 else 1
     dirs = [f"tome-{i:0{width}d}" for i in range(1, len(titles) + 1)]
@@ -127,7 +162,7 @@ def _new_multi_volume(repo: Path, series: str, titles: list[str | None], series_
     doc["structure"]["volumes"] = volumes
     doc["latex"]["main"] = f"{dirs[0]}/livre.tex"
     (repo / "book.toml").write_text(tomlkit.dumps(doc), encoding="utf-8")
-    _set_library(repo / "book.toml", series, None, series_dir)
+    _set_library(repo / "book.toml", series, None, series_dir, parent)
     from bookai.templates.registry import GITIGNORE
 
     (repo / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
@@ -143,7 +178,8 @@ def add_volume(root: Path, series: str, *, title: str | None = None, git: bool =
     from bookai.series_layout import plan
 
     root = root.resolve()
-    members = [(d, declared) for d, name, declared in _members(root) if name == series]
+    found = [m for m in _members(root) if m.series == series]
+    members = [(m.project_dir, m.series_dir) for m in found]
     if not members:
         raise BookaiError(f"série inconnue : « {series} »")
     ranks: list[int] = []
@@ -167,7 +203,8 @@ def add_volume(root: Path, series: str, *, title: str | None = None, git: bool =
         raise BookaiError(f"le dossier existe déjà : {target}")
     folder.mkdir(parents=True, exist_ok=True)
     mark(folder, series)
-    return _new_book(target, title or PLACEHOLDER_TITLE, series, rank, series_dir, git=git)
+    parent = next(((m.parent, m.parent_dir or default_series_dir(m.parent)) for m in found if m.parent), None)
+    return _new_book(target, title or PLACEHOLDER_TITLE, series, rank, series_dir, git=git, parent=parent)
 
 
 def _add_tome(repo: Path, rank: int, title: str | None) -> Path:

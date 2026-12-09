@@ -192,13 +192,19 @@ def _fix_css(text: str) -> tuple[str, int]:
 
 
 _SERIES_BLOCK = re.compile(
-    r"""\s*<meta\b[^>]*(?:id="bookai-series"|refines="\#bookai-series"|name="calibre:series(?:_index)?")[^>]*"""
+    r"""\s*<meta\b[^>]*(?:id="bookai-(?:series|set)"|refines="\#bookai-(?:series|set)"|name="calibre:series(?:_index)?")[^>]*"""
     r"""(?:/>|>[^<]*</meta>)"""
 )
 
 
-def set_metadata(opf: str, title: str | None, series: tuple[str, str] | None) -> tuple[str, int]:
-    """Titre complet (``dc:title``) et série (EPUB 3 + calibre, lus par Kobo et Livres)."""
+def set_metadata(
+    opf: str, title: str | None, series: tuple[str, str] | None, collection: str | None = None
+) -> tuple[str, int]:
+    """Titre complet (``dc:title``) et série (EPUB 3 + calibre, lus par Kobo et Livres).
+
+    ``collection`` : collection mère d'une sous-collection, déclarée en EPUB 3 comme ensemble
+    (``collection-type`` « set », sans rang) ; calibre ne connaît que la série.
+    """
     before = opf
     if title:
         opf = re.sub(
@@ -211,13 +217,19 @@ def set_metadata(opf: str, title: str | None, series: tuple[str, str] | None) ->
         opf = _SERIES_BLOCK.sub("", opf)
         name, position = escape(series[0]), escape(series[1])
         block = (
-            f'\n<meta property="belongs-to-collection" id="bookai-series">{name}</meta>'
+            (
+                f'\n<meta property="belongs-to-collection" id="bookai-set">{escape(collection)}</meta>'
+                '\n<meta refines="#bookai-set" property="collection-type">set</meta>'
+                if collection
+                else ""
+            )
+            + f'\n<meta property="belongs-to-collection" id="bookai-series">{name}</meta>'
             '\n<meta refines="#bookai-series" property="collection-type">series</meta>'
             f'\n<meta refines="#bookai-series" property="group-position">{position}</meta>'
             f'\n<meta name="calibre:series" content="{name}"/>'
             f'\n<meta name="calibre:series_index" content="{position}"/>\n'
         )
-        opf = opf.replace("</metadata>", block + "</metadata>", 1)
+        opf = re.sub(r"\s*</metadata>", lambda _m: block + "</metadata>", opf, count=1)
     return opf, int(opf != before)
 
 
@@ -228,6 +240,7 @@ def postfix_epub(
     title: str | None = None,
     series: tuple[str, str] | None = None,
     translation: tuple[str, str, list[str]] | None = None,
+    collection: str | None = None,
 ) -> dict[str, int]:
     """Réécrit ``src`` corrigé dans ``dst``. Retourne les compteurs de corrections.
 
@@ -259,7 +272,7 @@ def postfix_epub(
                 elif info.filename == opf:
                     text, k = fix_opf(data.decode("utf-8"), posixpath.dirname(opf), with_math)
                     stats["opf"] += k
-                    text, k = set_metadata(text, title, series)
+                    text, k = set_metadata(text, title, series, collection)
                     stats["metadata"] += k
                     if translation is not None:
                         text, k = set_translation_metadata(text, *translation)

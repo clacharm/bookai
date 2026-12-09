@@ -733,7 +733,10 @@ export default function Library() {
                             className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 pb-4 pt-2"
                           >
                             <h3 className="mb-3 text-sm font-semibold text-slate-700">
-                              📚 {run[0].collection}
+                              📚 {run[0].parent_collection && (
+                                <span className="font-normal text-slate-500">{run[0].parent_collection} › </span>
+                              )}
+                              {run[0].collection}
                               <span className="ml-2 font-normal text-slate-500">
                                 {run.length} tome{run.length > 1 ? "s" : ""}
                               </span>

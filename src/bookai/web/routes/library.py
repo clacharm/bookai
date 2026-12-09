@@ -16,6 +16,7 @@ from bookai import apple_books, library
 from bookai.compile_runner import title_to_filename
 from bookai.config import load_book_toml
 from bookai.errors import ConfigError
+from bookai.series_layout import group_of
 from bookai.titles import resolve_title
 from bookai.web.scanner import find_project_dirs, resolve_project_dir, slug_for
 from bookai.web.settings import WebSettings
@@ -43,6 +44,7 @@ class BookCard(BaseModel):
     slug: str
     volume_dir: str | None = None
     collection: str | None = None
+    parent_collection: str | None = None  # collection mère d'une sous-collection
     volume: int | None = None  # rang de tri dans la collection
     volume_label: str | None = None  # « Tome 3 »
     group: str | None
@@ -69,12 +71,13 @@ def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]
     root = settings.books_root.resolve()
     for project_dir in find_project_dirs(settings.books_root):
         try:
-            if load_book_toml(project_dir / "book.toml").documents is not None:
+            cfg = load_book_toml(project_dir / "book.toml")
+            if cfg.documents is not None:
                 continue
             books = library.describe_all(project_dir)
         except ConfigError:
             continue
-        parent = project_dir.resolve().parent.relative_to(root)
+        group = group_of(root, project_dir, cfg)
         slug = slug_for(settings.books_root, project_dir)
         for book in books:
             cards.append(
@@ -85,7 +88,8 @@ def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]
                     collection=book.collection,
                     volume=book.volume,
                     volume_label=book.volume_label,
-                    group=parent.as_posix() if parent.parts else None,
+                    group=group,
+                    parent_collection=book.parent_collection,
                     kind=book.kind,
                     title=book.title,
                     subtitle=book.subtitle,
@@ -102,7 +106,8 @@ def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]
     return sorted(
         cards,
         key=lambda c: (
-            (c.collection or c.title).casefold(),
+            (c.parent_collection or c.collection or c.title).casefold(),
+            (c.collection or "").casefold() if c.parent_collection else "",
             c.volume if c.volume is not None else 0,
             c.title.casefold(),
         ),

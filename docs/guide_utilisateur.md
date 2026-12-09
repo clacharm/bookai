@@ -605,6 +605,30 @@ Mes_Livres/linux/linux_os_libres/        dépôt multi-volume (tome-1-origines/�
   seul dépôt multi-volume : nouveau dossier `tome-N-<titre>` dans le dépôt et entrée
   `volumes` (rien n'est commité) ; sinon nouveau dépôt dans le dossier de série.
 
+**Sous-collections.** Une grande collection (« Mathématiques », 40 tomes et plus) se
+découpe en sous-collections, chacune une série ordinaire qui déclare sa collection mère :
+
+```toml
+[library]
+collection = "Algèbre"               # la sous-collection : rang et titre publié
+parent_collection = "Mathématiques"  # collection mère
+parent_dir = "maths"                 # facultatif : dossier de la collection mère
+```
+
+- Rang **dans la sous-collection** ; titre publié « Groupes et anneaux – Algèbre – Tome 3 ».
+- Page de garde : « Mathématiques · Algèbre » au-dessus du titre (`\LivreCollection`, écrit
+  par bookai dans `livre-serie.tex`). OPF : la collection mère en `belongs-to-collection`
+  de type `set`, la sous-collection en série (`series`, `calibre:series`).
+- Rangement : `<groupe>/<parent_dir>/<series_dir>/<projet>` (`maths/algebre/algebre/tome-01`
+  pour un dépôt multi-volume par sous-collection). `parent_dir` déclaré par un volume vaut
+  pour toute la collection mère ; deux valeurs différentes, ou deux collections mères dans
+  une même série, sont des erreurs (`bookai series check`).
+- Bibliothèque : les sous-collections d'une même collection se suivent, encart titré
+  « Mathématiques › Algèbre ».
+- Création : `bookai series new "Algèbre" --parent "Mathématiques" --parent-dir maths
+  --un-depot --tomes 12` ; les sous-collections suivantes reprennent le dossier de la
+  collection mère.
+
 ### 6.3 EPUB
 
 **📖 EPUB 3** (livre entier ou tome) : tex4ebook avec MathML et figures TikZ

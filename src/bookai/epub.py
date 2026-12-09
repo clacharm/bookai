@@ -292,6 +292,16 @@ def book_metadata(project_dir: Path, main: Path, title: str | None) -> tuple[str
     return title or compilation_title(project_dir, cfg, main), volume_series(project_dir, cfg, main)
 
 
+def parent_collection(project_dir: Path) -> str | None:
+    """Collection mère d'une sous-collection (``[library] parent_collection``), pour l'OPF."""
+    from bookai.config import load_book_toml
+
+    try:
+        return load_book_toml(project_dir / "book.toml").library.parent_collection or None
+    except Exception:  # noqa: BLE001 - métadonnées facultatives
+        return None
+
+
 def translation_metadata(project_dir: Path, main: Path) -> tuple[str, str, list[str]] | None:
     """(langue, titre publié de l'original, modèles) si ``main`` est une traduction déclarée."""
     from bookai.config import load_book_toml
@@ -456,7 +466,12 @@ def export_epub(
     target.parent.mkdir(parents=True, exist_ok=True)
     book_title, series = book_metadata(project_dir, main, title)
     stats = postfix_epub(
-        produced, target, title=book_title, series=series, translation=translation_metadata(project_dir, main)
+        produced,
+        target,
+        title=book_title,
+        series=series,
+        translation=translation_metadata(project_dir, main),
+        collection=parent_collection(project_dir) if series is not None else None,
     )
     report = run_epubcheck(target, epubcheck_jar) if epubcheck_jar is not None else None
     # tex4ebook sort en code 1 dès qu'une erreur TeX non bloquante survient : l'EPUB

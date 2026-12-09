@@ -129,3 +129,19 @@ def test_add_volume_to_a_one_repo_series_adds_a_tome_folder(root: Path) -> None:
     assert not (added / "book.toml").exists() and (added / "livre.tex").is_file()
     assert os.readlink(added / "livre-commun.sty") == "../../../_shared/livre-commun.sty"
     assert _log(repo) == head  # rien n'est commité dans un dépôt existant
+
+
+@pytest.mark.unit
+def test_new_sub_collection_goes_under_its_parent(root: Path) -> None:
+    (repo,) = series_bootstrap.create_series(
+        root, "Algèbre", count=12, one_repo=True, parent="Mathématiques", parent_dir="maths", git=False
+    )
+    assert repo.relative_to(root).as_posix() == "maths/algebre/algebre"
+    cfg = load_book_toml(repo / "book.toml")
+    assert (cfg.library.parent_collection, cfg.library.parent_dir) == ("Mathématiques", "maths")
+    assert [v.dir for v in cfg.structure.volumes][:2] == ["tome-01", "tome-02"]
+    assert os.readlink(repo / "tome-12" / "livre-commun.sty") == "../../../../_shared/livre-commun.sty"
+    (other,) = series_bootstrap.create_series(root, "Analyse", titles=["Suites"], parent="Mathématiques", git=False)
+    assert other.relative_to(root).as_posix() == "maths/analyse/suites"  # parent_dir repris de la collection
+    assert series_layout.plan(root).moves == []
+    assert series.check_series(root) == []

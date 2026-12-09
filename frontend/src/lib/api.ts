@@ -1187,6 +1187,8 @@ export interface BookCard {
   /** Dossier du tome (projet multi-volume) */
   volume_dir: string | null;
   collection: string | null;
+  /** Collection mère d'une sous-collection (« Mathématiques » pour « Algèbre ») */
+  parent_collection?: string | null;
   /** Rang de tri dans la collection */
   volume: number | null;
   /** « Tome 3 » */

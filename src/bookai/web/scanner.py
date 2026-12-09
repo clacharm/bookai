@@ -10,7 +10,7 @@ from pathlib import Path
 from bookai import gitops
 from bookai.config import BookaiConfig, load_book_toml
 from bookai.git import git_branch, git_has_commits, git_status_porcelain
-from bookai.series_layout import series_folder_of
+from bookai.series_layout import group_of
 from bookai.titles import resolve_title
 from bookai.web.models import (
     CompileInfo,
@@ -52,15 +52,10 @@ def slug_for(books_root: Path, project_dir: Path) -> str:
 def _group_for(books_root: Path, project_dir: Path, cfg: BookaiConfig) -> str | None:
     """Dossier de regroupement (`Pedagogie`, `Pedagogie/Cours`) ou None à la racine.
 
-    Le dossier de série (`fondements/typage`) n'est pas un regroupement : la bibliothèque
-    regroupe déjà les volumes par série.
+    Les dossiers de série et de collection mère (`maths/algebre/…`) ne sont pas des
+    regroupements : la bibliothèque regroupe déjà les volumes par série.
     """
-    project_dir = project_dir.resolve()
-    parent = project_dir.parent
-    if series_folder_of(project_dir, cfg) is not None:
-        parent = parent.parent
-    rel = parent.relative_to(books_root.resolve())
-    return rel.as_posix() if rel.parts else None
+    return group_of(books_root, project_dir, cfg)
 
 
 def resolve_project_dir(books_root: Path, slug: str) -> Path | None:

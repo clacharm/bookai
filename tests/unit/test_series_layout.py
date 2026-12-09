@@ -243,3 +243,59 @@ def test_socle_update_moves_a_clone_listed_under_a_new_path(tmp_path: Path) -> N
     assert "typage" in report.relocated[0].output
     assert (root / "fondements" / "typage" / "book.toml").is_file()
     assert not (root / "typage").exists()
+
+
+# --- sous-collections (collection mère) -----------------------------------------------------
+
+
+def _sub(collection: str, parent: str, volume: int | None = None) -> str:
+    return _lib(collection, volume) + f'parent_collection = "{parent}"\n'
+
+
+@pytest.mark.unit
+def test_sub_collection_is_ranged_under_its_parent_folder(tmp_path: Path) -> None:
+    _book(tmp_path, "algebre_repo", _sub("Algèbre", "Mathématiques"), multi=True)
+    _book(tmp_path, "analyse_1", _sub("Analyse", "Mathématiques", 1) + 'parent_dir = "maths"\n')
+    _book(tmp_path, "Pedagogie/BUT/GEII/proba", _sub("Probabilités", "Mathématiques", 1))
+    plan = series_layout.plan(tmp_path)
+    moves = {m.source.relative_to(tmp_path).as_posix(): m.target.relative_to(tmp_path).as_posix() for m in plan.moves}
+    assert moves == {
+        # parent_dir déclaré par un volume : vaut pour toute la collection
+        "algebre_repo": "maths/algebre/algebre_repo",
+        "analyse_1": "maths/analyse/analyse_1",
+        "Pedagogie/BUT/GEII/proba": "Pedagogie/BUT/GEII/maths/probabilites/proba",
+    }
+    series_layout.apply(plan, busy=lambda _p: [])
+    assert series_layout.plan(tmp_path).moves == []
+    assert (tmp_path / "maths" / series_layout.MARKER).read_text(encoding="utf-8").strip() == "Mathématiques"
+    groups = {p.slug: p.group for p in list_projects(tmp_path)}
+    assert groups["maths~analyse~analyse_1"] is None
+    assert groups["Pedagogie~BUT~GEII~maths~probabilites~proba"] == "Pedagogie/BUT/GEII"
+
+
+@pytest.mark.unit
+def test_volumes_of_a_series_must_share_their_parent(tmp_path: Path) -> None:
+    _book(tmp_path, "a", _sub("Algèbre", "Mathématiques", 1))
+    _book(tmp_path, "b", _sub("Algèbre", "Maths", 2))
+    issues = [(i.level, i.series, i.message) for i in series.check_series(tmp_path)]
+    assert ("erreur", "Algèbre", "collections mères différentes : Maths, Mathématiques") in issues
+
+
+@pytest.mark.unit
+def test_series_file_and_opf_carry_the_parent_collection(tmp_path: Path) -> None:
+    from bookai.epub_postfix import set_metadata
+
+    d = _book(tmp_path, "a", _sub("Algèbre", "Mathématiques", 3))
+    cfg = load_book_toml(d / "book.toml")
+    pos = series.position(d, cfg, d / "livre.tex")
+    assert pos is not None and pos.parent == "Mathématiques"
+    tex = series.series_tex(pos)
+    assert "\\LivreSerie{Algèbre}{Tome}{3}" in tex
+    assert "\\providecommand{\\LivreCollection}[1]{}\\LivreCollection{Mathématiques}" in tex
+    opf = "<package><metadata><dc:title>x</dc:title></metadata></package>"
+    once, _ = set_metadata(opf, "T", ("Algèbre", "3"), "Mathématiques")
+    assert '<meta property="belongs-to-collection" id="bookai-set">Mathématiques</meta>' in once
+    assert '<meta refines="#bookai-set" property="collection-type">set</meta>' in once
+    assert '<meta name="calibre:series" content="Algèbre"/>' in once
+    twice, _ = set_metadata(once, "T", ("Algèbre", "3"), "Mathématiques")
+    assert twice == once

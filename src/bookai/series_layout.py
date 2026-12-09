@@ -45,6 +45,7 @@ class Move:
     series: str
     source: Path
     target: Path
+    parent: str | None = None  # collection mère (sous-collection)
 
 
 @dataclass
@@ -79,20 +80,57 @@ def is_series_folder(directory: Path, names: set[str] | frozenset[str] = frozens
     return (directory / MARKER).is_file() or directory.name in names
 
 
-def series_folder_of(project_dir: Path, cfg: BookaiConfig) -> str | None:
-    """Nom du dossier de série qui contient le projet, s'il y est rangé (marqueur ou nom attendu)."""
+def _own_folders(cfg: BookaiConfig) -> set[str]:
+    """Noms attendus du dossier de série et du dossier de la collection mère du projet."""
     series = project_series(cfg)
     if series is None:
+        return set()
+    names = {cfg.library.series_dir or default_series_dir(series)}
+    if cfg.library.parent_collection:
+        names.add(cfg.library.parent_dir or default_series_dir(cfg.library.parent_collection))
+    return names
+
+
+def _climb(project_dir: Path, root: Path, names: set[str] | frozenset[str]) -> Path:
+    """Dossier de regroupement : on remonte au-dessus des dossiers de série (deux au plus)."""
+    group = project_dir.parent
+    for _ in range(2):
+        if group == root or not is_series_folder(group, names):
+            break
+        group = group.parent
+    return group
+
+
+def series_folder_of(project_dir: Path, cfg: BookaiConfig) -> str | None:
+    """Nom du dossier de série qui contient le projet, s'il y est rangé (marqueur ou nom attendu)."""
+    if project_series(cfg) is None:
         return None
     parent = project_dir.parent
-    own = cfg.library.series_dir or default_series_dir(series)
-    return parent.name if is_series_folder(parent, {own}) else None
+    return parent.name if is_series_folder(parent, _own_folders(cfg)) else None
 
 
-def _members(root: Path) -> list[tuple[Path, str, str | None]]:
+def group_of(root: Path, project_dir: Path, cfg: BookaiConfig) -> str | None:
+    """Dossier de regroupement du projet (``Pedagogie/BUT/GEII``), dossiers de série exclus ; None à la racine."""
+    root, project_dir = root.resolve(), project_dir.resolve()
+    names = _own_folders(cfg) if project_series(cfg) is not None else set()
+    group = _climb(project_dir, root, names) if names else project_dir.parent
+    rel = group.relative_to(root)
+    return rel.as_posix() if rel.parts else None
+
+
+@dataclass(frozen=True)
+class Member:
+    project_dir: Path
+    series: str
+    series_dir: str | None
+    parent: str | None
+    parent_dir: str | None
+
+
+def _members(root: Path) -> list[Member]:
     from bookai.web.scanner import find_project_dirs
 
-    out: list[tuple[Path, str, str | None]] = []
+    out: list[Member] = []
     for project_dir in find_project_dirs(root):
         try:
             cfg = load_book_toml(project_dir / "book.toml")
@@ -100,36 +138,64 @@ def _members(root: Path) -> list[tuple[Path, str, str | None]]:
             continue
         series = project_series(cfg)
         if series is not None:
-            out.append((project_dir, series, cfg.library.series_dir))
+            lib = cfg.library
+            out.append(Member(project_dir, series, lib.series_dir, lib.parent_collection or None, lib.parent_dir))
     return out
 
 
+def _single(values: set[str], what: str, owner: str, issues: list[LayoutIssue]) -> tuple[bool, str | None]:
+    """(True, valeur commune ou None) ; (False, None) et une erreur (« what : a, b ») si elles diffèrent."""
+    if len(values) > 1:
+        issues.append(LayoutIssue("erreur", owner, f"{what} : {', '.join(sorted(values))}"))
+        return False, None
+    return True, next(iter(values), None)
+
+
+def folder_names(members: list[Member]) -> tuple[dict[str, str], dict[str, str], list[LayoutIssue]]:
+    """Dossier de chaque série, dossier de chaque collection mère, erreurs de déclaration."""
+    issues: list[LayoutIssue] = []
+    by_series: dict[str, list[Member]] = defaultdict(list)
+    by_parent: dict[str, list[Member]] = defaultdict(list)
+    for m in members:
+        by_series[m.series].append(m)
+        if m.parent:
+            by_parent[m.parent].append(m)
+    parent_dirs: dict[str, str] = {}
+    for parent, ms in sorted(by_parent.items()):
+        dirs = {m.parent_dir for m in ms if m.parent_dir}
+        ok, found = _single(dirs, "parent_dir différents dans la collection", parent, issues)
+        if ok:
+            parent_dirs[parent] = found or default_series_dir(parent)
+    series_dirs: dict[str, str] = {}
+    for series, ms in sorted(by_series.items()):
+        dirs = {m.series_dir for m in ms if m.series_dir}
+        ok, found = _single(dirs, "series_dir différents dans la série", series, issues)
+        same_parent, _ = _single({m.parent for m in ms if m.parent}, "collections mères différentes", series, issues)
+        if not (ok and same_parent):
+            continue
+        series_dirs[series] = found or default_series_dir(series)
+    return series_dirs, parent_dirs, issues
+
+
 def plan(root: Path) -> Plan:
-    """Projets de série à déplacer dans leur dossier de série ; erreurs de ``series_dir``."""
+    """Projets de série à déplacer dans leur dossier de série ; erreurs de déclaration."""
     root = root.resolve()
     result = Plan(root)
-    by_series: dict[str, list[tuple[Path, str | None]]] = defaultdict(list)
-    for project_dir, series, declared in _members(root):
-        by_series[series].append((project_dir, declared))
-    dirs: dict[str, str] = {}
-    for series, members in sorted(by_series.items()):
-        declared_dirs = sorted({d for _, d in members if d is not None})
-        if len(declared_dirs) > 1:
-            result.issues.append(
-                LayoutIssue("erreur", series, f"series_dir différents dans la série : {', '.join(declared_dirs)}")
-            )
-            result.folders.update(declared_dirs)
+    members = _members(root)
+    series_dirs, parent_dirs, result.issues = folder_names(members)
+    result.folders.update(series_dirs.values(), parent_dirs.values())
+    result.folders.update(m.series_dir for m in members if m.series_dir)
+    result.folders.update(m.parent_dir for m in members if m.parent_dir)
+    for m in members:
+        folder = series_dirs.get(m.series)
+        if folder is None or (m.parent and m.parent not in parent_dirs):
             continue
-        dirs[series] = declared_dirs[0] if declared_dirs else default_series_dir(series)
-    result.folders.update(dirs.values())
-    for series, folder in dirs.items():
-        for project_dir, _ in by_series[series]:
-            parent = project_dir.parent
-            group = parent.parent if parent != root and is_series_folder(parent, result.folders) else parent
-            target = group / folder / project_dir.name
-            if target != project_dir:
-                result.moves.append(Move(series, project_dir, target))
-    result.moves.sort(key=lambda m: m.source.as_posix())
+        group = _climb(m.project_dir, root, result.folders)
+        base = group / parent_dirs[m.parent] if m.parent else group
+        target = base / folder / m.project_dir.name
+        if target != m.project_dir:
+            result.moves.append(Move(m.series, m.project_dir, target, m.parent))
+    result.moves.sort(key=lambda mv: mv.source.as_posix())
     return result
 
 
@@ -237,7 +303,9 @@ def remove_if_empty(folder: Path, root: Path, names: set[str] | frozenset[str] =
     return True
 
 
-def move_project(source: Path, target: Path, series: str, *, busy: Callable[[Path], list[str]]) -> str:
+def move_project(
+    source: Path, target: Path, series: str, *, busy: Callable[[Path], list[str]], parent: str | None = None
+) -> str:
     """Déplace un projet, recalcule ses liens et les commite ; renvoie le compte rendu.
 
     Lève ``BookaiError`` si le déplacement est refusé (cible existante, projet occupé).
@@ -250,6 +318,8 @@ def move_project(source: Path, target: Path, series: str, *, busy: Callable[[Pat
     links = outgoing_links(source)
     target.parent.mkdir(parents=True, exist_ok=True)
     mark(target.parent, series)
+    if parent:
+        mark(target.parent.parent, parent)
     source.rename(target)
     changed = relink(target, links)
     note = f"déplacé vers {target.parent.name}/{target.name}"
@@ -269,11 +339,13 @@ def apply(p: Plan, *, busy: Callable[[Path], list[str]] = busy_processes) -> lis
     results: list[MoveResult] = []
     for m in p.moves:
         try:
-            note = move_project(m.source, m.target, m.series, busy=busy)
+            note = move_project(m.source, m.target, m.series, busy=busy, parent=m.parent)
         except (BookaiError, OSError) as exc:
-            remove_if_empty(m.target.parent, p.root, p.folders)
+            if remove_if_empty(m.target.parent, p.root, p.folders):
+                remove_if_empty(m.target.parent.parent, p.root, p.folders)
             results.append(MoveResult(m, False, str(exc)))
             continue
-        remove_if_empty(m.source.parent, p.root, p.folders)
+        if remove_if_empty(m.source.parent, p.root, p.folders):
+            remove_if_empty(m.source.parent.parent, p.root, p.folders)
         results.append(MoveResult(m, True, note))
     return results

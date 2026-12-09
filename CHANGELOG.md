@@ -14,6 +14,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 - `bookai series new` (un dépôt par tome, ou `--un-depot` multi-volume ; `--groupe`,
   `--dir`) et `bookai series ajouter` (tome suivant, dans le dépôt multi-volume ou en
   nouveau dépôt).
+- Sous-collections : `[library] parent_collection` (et `parent_dir`) ; rang et titre
+  publié dans la sous-collection, collection mère sur la page de garde (`\LivreCollection`)
+  et dans l'OPF (`belongs-to-collection` de type `set`), rangement
+  `<collection mère>/<sous-collection>/<projet>`, encart « Mère › Sous-collection » dans la
+  bibliothèque, `bookai series new --parent`.
 
 ### Modifié
 

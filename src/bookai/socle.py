@@ -350,6 +350,11 @@ def _mark_series_folder(project_dir: Path) -> None:
     series = series_layout.project_series(cfg)
     if series is not None and series_layout.series_folder_of(project_dir, cfg) is not None:
         series_layout.mark(project_dir.parent, series)
+        parent = cfg.library.parent_collection
+        if parent and project_dir.parent.parent.name == (
+            cfg.library.parent_dir or series_layout.default_series_dir(parent)
+        ):
+            series_layout.mark(project_dir.parent.parent, parent)
 
 
 def update(books_root: Path) -> UpdateReport:

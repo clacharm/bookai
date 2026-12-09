@@ -159,6 +159,9 @@ class LibraryConfig(BaseModel):
     volume_word: str | None = None
     # Dossier de la série sur disque (vaut pour toute la série) ; sinon dérivé du nom de la série
     series_dir: str | None = None
+    # Collection mère d'une sous-collection (« Mathématiques » pour « Algèbre ») et son dossier
+    parent_collection: str | None = None
+    parent_dir: str | None = None
     # Version étudiant du volume relié : PDF (relatif au projet) et tâche [tasks] qui le produit
     student_pdf: str | None = None
     student_task: str | None = None
@@ -170,7 +173,7 @@ class LibraryConfig(BaseModel):
             raise ValueError(f"chemin relatif attendu : {value!r}")
         return value
 
-    @field_validator("series_dir")
+    @field_validator("series_dir", "parent_dir")
     @classmethod
     def _series_dir(cls, value: str | None) -> str | None:
         if value is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]*", value):

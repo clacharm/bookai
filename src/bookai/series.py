@@ -40,10 +40,15 @@ class SeriesPosition:
     word: str
     rank: str
     declared: bool = True
+    parent: str | None = None  # collection mère d'une sous-collection
 
 
 def _word(cfg: BookaiConfig) -> str:
     return cfg.library.volume_word or DEFAULT_WORD
+
+
+def _parent(cfg: BookaiConfig) -> str | None:
+    return cfg.library.parent_collection or None
 
 
 def _volume_dir(project_dir: Path, cfg: BookaiConfig, main: Path) -> str | None:
@@ -72,16 +77,18 @@ def position(project_dir: Path, cfg: BookaiConfig, main: Path) -> SeriesPosition
         entry = cfg.structure.volume(directory)
         assert entry is not None
         if entry.volume is not None:
-            return SeriesPosition(series_name(cfg), _word(cfg), str(entry.volume))
+            return SeriesPosition(series_name(cfg), _word(cfg), str(entry.volume), parent=_parent(cfg))
         vcfg = volume_cfg(project_dir, cfg, main)
         title, subtitle = resolve_title(project_dir, vcfg)
         guessed = volume_number(title, subtitle, main_text(project_dir, vcfg), main.parent.name)
         if guessed is None:
             return None
-        return SeriesPosition(series_name(cfg), cfg.library.volume_word or guessed[0], guessed[1], declared=False)
+        return SeriesPosition(
+            series_name(cfg), cfg.library.volume_word or guessed[0], guessed[1], declared=False, parent=_parent(cfg)
+        )
     if cfg.structure.mode == "multi-volume" or cfg.library.collection is None or cfg.library.volume is None:
         return None
-    return SeriesPosition(cfg.library.collection, _word(cfg), str(cfg.library.volume))
+    return SeriesPosition(cfg.library.collection, _word(cfg), str(cfg.library.volume), parent=_parent(cfg))
 
 
 def _words(text: str) -> list[str]:
@@ -118,8 +125,12 @@ def _tex_escape(text: str) -> str:
 
 
 def series_tex(pos: SeriesPosition) -> str:
-    """Contenu de ``livre-serie.tex`` : ``\\LivreSerie{série}{mot}{rang}``."""
-    return f"{SERIES_FILE_MARKER}\n\\LivreSerie{{{_tex_escape(pos.series or '')}}}{{{pos.word}}}{{{pos.rank}}}\n"
+    """Contenu de ``livre-serie.tex`` : ``\\LivreSerie{série}{mot}{rang}``, et la collection mère d'une
+    sous-collection (``\\LivreCollection``, déclarée au passage pour les styles qui ne la connaissent pas)."""
+    out = f"{SERIES_FILE_MARKER}\n\\LivreSerie{{{_tex_escape(pos.series or '')}}}{{{pos.word}}}{{{pos.rank}}}\n"
+    if pos.parent:
+        out += f"\\providecommand{{\\LivreCollection}}[1]{{}}\\LivreCollection{{{_tex_escape(pos.parent)}}}\n"
+    return out
 
 
 def write_series_file(project_dir: Path, cfg: BookaiConfig, main: Path) -> Path | None:
@@ -162,7 +173,7 @@ def translation_position(project_dir: Path, cfg: BookaiConfig, t: TranslationCon
     pos = position(project_dir, cfg, project_dir / cfg.latex.main)
     if pos is None:
         return None
-    return SeriesPosition(t.collection or pos.series, t.volume_word or pos.word, pos.rank, pos.declared)
+    return SeriesPosition(t.collection or pos.series, t.volume_word or pos.word, pos.rank, pos.declared, pos.parent)
 
 
 def translation_series_file(project_dir: Path, t: TranslationConfig) -> Path:
