@@ -123,6 +123,33 @@ def test_agent_section_is_replaced_and_hand_written_text_kept(root: Path, maths:
     assert claude.count(consignes.AGENT_BEGIN) == 1 and "../../specs/notations.md" in claude
 
 
+@pytest.mark.unit
+def test_agent_section_points_to_the_resume_files_of_each_tome(root: Path, maths: Path) -> None:
+    for name in ("suivi-redaction.md", "journal-sessions.md"):
+        (maths / "tome-1" / "specs" / name).write_text("x\n", encoding="utf-8")
+        (maths / "tome-2" / "specs" / name).unlink(missing_ok=True)
+    consignes.write_agent_files(root, maths)
+    agents = (maths / "AGENTS.md").read_text(encoding="utf-8")
+    assert agents.index("## Consignes héritées") < agents.index("## Reprise") < agents.index(consignes.AGENT_END)
+    (tome_line,) = [line for line in agents.splitlines() if line.startswith("- **Tome en cours**")]
+    assert "`suivi-redaction.md` et `journal-sessions.md`" in tome_line
+    assert tome_line.endswith("(tome-1)")  # seulement les tomes qui ont un suivi
+    assert "`.apmp/HANDOVER.md`" in agents
+
+
+@pytest.mark.unit
+def test_book_without_inherited_specs_gets_only_the_resume_part(root: Path) -> None:
+    book = root / "solo"
+    (book / "specs").mkdir(parents=True)
+    (book / "book.toml").write_text('[book]\ntitle = "Solo"\n', encoding="utf-8")
+    assert consignes.agent_section(root, book) is None  # ni consignes héritées ni suivi
+    (book / "specs" / "suivi-redaction.md").write_text("x\n", encoding="utf-8")
+    section = consignes.agent_section(root, book)
+    assert section is not None
+    assert "## Reprise" in section and "- **Livre** : `specs/suivi-redaction.md`" in section
+    assert "## Consignes héritées" not in section
+
+
 # --- socle : liste blanche des specs de collection ------------------------------------------
 
 

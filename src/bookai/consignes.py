@@ -125,12 +125,15 @@ def _rel(target: Path, start: Path) -> str:
 
 
 def agent_section(root: Path, project_dir: Path) -> str | None:
-    """Section listant les consignes héritées ; None si le livre n'est dans aucune collection à consignes."""
+    """Section des consignes héritées et des fichiers de reprise ; None si le livre n'a ni l'un ni l'autre."""
     root, project_dir = root.resolve(), project_dir.resolve()
     lvls = levels(root, project_dir)
-    if not any(lv.kind in ("collection", "sous-collection") and lv.files for lv in lvls):
-        return None
     cfg = load_book_toml(project_dir / "book.toml")
+    resume = _resume_files(project_dir, cfg)
+    if not any(lv.kind in ("collection", "sous-collection") and lv.files for lv in lvls):
+        if not resume:
+            return None
+        return "\n".join([AGENT_BEGIN, *_resume_lines(resume), AGENT_END]) + "\n"
     lines = [AGENT_BEGIN, "## Consignes héritées", ""]
     lines += ["Avant d'écrire, lire ces consignes dans l'ordre : chaque niveau s'ajoute aux précédents et le"]
     lines += ["plus particulier précise le plus général. `bookai consignes --contenu` les assemble.", ""]
@@ -142,8 +145,45 @@ def agent_section(root: Path, project_dir: Path) -> str | None:
     lines.append("- **Livre** : `specs/`")
     if cfg.structure.mode == "multi-volume" and cfg.structure.volume_dirs:
         lines.append("- **Tome** : `<dossier du tome>/specs/` (" + ", ".join(cfg.structure.volume_dirs) + ")")
+    if resume:
+        lines += ["", *_resume_lines(resume)]
     lines.append(AGENT_END)
     return "\n".join(lines) + "\n"
+
+
+RESUME_FILES = ("suivi-redaction.md", "journal-sessions.md")
+
+
+@dataclass(frozen=True)
+class Resume:
+    book: list[str]  # fichiers de suivi du livre, relatifs au projet
+    tomes: list[str]  # dossiers des tomes qui ont un fichier de suivi
+
+
+def _resume_files(project_dir: Path, cfg: BookaiConfig) -> Resume | None:
+    """Fichiers de suivi du livre (``specs/``) et tomes qui en ont ; None s'il n'y en a aucun."""
+    book = [f"{SPECS}/{name}" for name in RESUME_FILES if (project_dir / SPECS / name).is_file()]
+    tomes = []
+    if cfg.structure.mode == "multi-volume":
+        tomes = [
+            d for d in cfg.structure.volume_dirs if any((project_dir / d / SPECS / n).is_file() for n in RESUME_FILES)
+        ]
+    return Resume(book, tomes) if book or tomes else None
+
+
+def _resume_lines(resume: Resume) -> list[str]:
+    lines = [
+        "## Reprise",
+        "",
+        "Au début d'une session, lire le point de reprise du suivi et la fin du journal ; les mettre à jour",
+        "en fin de session. Si `.apmp/HANDOVER.md` existe (mémoire APMP locale, non versionnée), le lire d'abord.",
+        "",
+    ]
+    lines += [f"- **Livre** : `{f}`" for f in resume.book]
+    if resume.tomes:
+        names = " et ".join(f"`{n}`" for n in RESUME_FILES)
+        lines.append(f"- **Tome en cours** : {names} dans `<dossier du tome>/specs/` (" + ", ".join(resume.tomes) + ")")
+    return lines
 
 
 def _upsert(path: Path, section: str | None) -> bool:

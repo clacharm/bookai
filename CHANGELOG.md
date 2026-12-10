@@ -4,6 +4,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- Consignes des agents : la section générée de `AGENTS.md` ajoute une partie « Reprise » qui renvoie aux
+  fichiers de suivi du livre et des tomes (`suivi-redaction.md`, `journal-sessions.md`) et à la mémoire
+  APMP locale `.apmp/HANDOVER.md` si elle existe ; un livre hors collection à consignes la reçoit aussi.
+
 ## [1.6.4] — 2026-12-10
 
 ### Modifié
