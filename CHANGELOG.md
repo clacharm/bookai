@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.6.3] — 2026-12-10
+
 ### Ajouté
 
 - Bibliothèque : un recueil de documents qui déclare des tomes (`[structure] volumes`) devient une série,
