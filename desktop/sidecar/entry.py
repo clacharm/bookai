@@ -3,13 +3,12 @@
 L'app desktop (Tauri) le lance avec `serve --port N --root <dossier>` et
 ouvre la fenêtre sur http://127.0.0.1:N une fois le port ouvert.
 
-Garde-fou orphelin : en mode « un seul fichier », PyInstaller lance un
-processus amorce qui exécute ce code dans un fils. Si l'app est tuée
-brutalement (SIGKILL sur l'amorce, plantage, SIGTERM sur la fenêtre Tauri),
-le fils serait orphelin et garderait le port et les JVM LanguageTool : un fil
-surveille le parent direct (l'amorce) et, si `BOOKAI_PARENT_PID` est défini
-(l'app Tauri y met son pid), ce processus-là aussi ; dès que l'un des deux
-disparaît, SIGTERM est envoyé au processus courant (uvicorn s'arrête
+Garde-fou orphelin : si l'app est tuée brutalement (SIGKILL, plantage,
+SIGTERM sur la fenêtre Tauri), le backend serait orphelin et garderait le port
+et les JVM LanguageTool. Un fil surveille le parent direct (l'app ; l'amorce
+PyInstaller d'un ancien backend « un seul fichier ») et, si `BOOKAI_PARENT_PID`
+est défini (l'app Tauri y met son pid), ce processus-là aussi ; dès que l'un des
+deux disparaît, SIGTERM est envoyé au processus courant (uvicorn s'arrête
 proprement, les `atexit` de bookai ferment LanguageTool).
 """
 

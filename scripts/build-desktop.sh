@@ -3,7 +3,7 @@
 #
 #   0. version de pyproject.toml recopiée partout (scripts/sync_version.py)
 #   1. GUI React compilée → src/bookai/web/static (scripts/build-gui.sh)
-#   2. backend Python en un seul exécutable (PyInstaller) → desktop/src-tauri/binaries/
+#   2. backend Python en dossier (PyInstaller) → desktop/src-tauri/server/bookai-server/
 #   3. tauri build → desktop/src-tauri/target/release/bundle/
 #      Linux : appimage, deb, rpm — macOS : .app et .dmg (à lancer sur un Mac :
 #      Tauri ne compile pas pour macOS depuis Linux).
@@ -36,10 +36,10 @@ if [[ $SKIP_GUI -eq 0 ]]; then
 fi
 
 TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"
-BIN_DIR="$REPO/desktop/src-tauri/binaries"
-mkdir -p "$BIN_DIR"
+# Backend PyInstaller en dossier, embarqué dans les ressources de l'app (tauri.conf.json).
+SERVER_DIR="$REPO/desktop/src-tauri/server/bookai-server"
 if [[ $SKIP_SIDECAR -eq 0 ]]; then
-    echo "== 2/3 sidecar PyInstaller ($TRIPLE)"
+    echo "== 2/3 backend PyInstaller ($TRIPLE)"
     if [[ "$(uname -s)" == "Darwin" ]]; then
         # --extra dev : sans lui, uv sync retirerait pytest, ruff, pre-commit… du venv
         # (le groupe « dev » ne contient que pyinstaller).
@@ -48,10 +48,13 @@ if [[ $SKIP_SIDECAR -eq 0 ]]; then
     uv run pyinstaller --noconfirm --clean \
         --distpath desktop/sidecar/dist --workpath desktop/sidecar/build \
         desktop/sidecar/bookai-server.spec
-    cp desktop/sidecar/dist/bookai-server "$BIN_DIR/bookai-server-$TRIPLE"
-    chmod +x "$BIN_DIR/bookai-server-$TRIPLE"
+    rm -rf "$SERVER_DIR"
+    mkdir -p "$(dirname "$SERVER_DIR")"
+    # -L : liens symboliques remplacés par leur cible (Python.framework, dylibs) : Tauri ne
+    # copie pas les liens de dossier dans les ressources (« Not a directory »).
+    cp -RL desktop/sidecar/dist/bookai-server "$SERVER_DIR"
 fi
-[[ -x "$BIN_DIR/bookai-server-$TRIPLE" ]] || { echo "sidecar absent : $BIN_DIR/bookai-server-$TRIPLE" >&2; exit 1; }
+[[ -x "$SERVER_DIR/bookai-server" ]] || { echo "backend absent : $SERVER_DIR/bookai-server" >&2; exit 1; }
 
 echo "== 3/3 tauri build"
 cd "$REPO/desktop"

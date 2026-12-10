@@ -25,9 +25,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": [
-      "binaries/bookai-server"
-    ],
+    "resources": {
+      "server/bookai-server/": "server/"
+    },
     "linux": {
       "deb": {
         "depends": [

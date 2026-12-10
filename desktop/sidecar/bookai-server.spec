@@ -1,5 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Spec PyInstaller du sidecar `bookai-server` (un seul fichier).
+"""Spec PyInstaller du backend `bookai-server` (un dossier : dist/bookai-server/).
+
+Un dossier plutôt qu'un seul fichier : rien à décompresser à chaque lancement de
+l'app (4 à 10 s de gagnées). L'app l'embarque dans ses ressources.
 
 Embarque bookai, latex-correct (et ses prompts), uvicorn/FastAPI et la GUI
 compilée (src/bookai/web/static, produite par scripts/build-gui.sh).
@@ -94,9 +97,8 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="bookai-server",
     debug=False,
     strip=False,
@@ -104,3 +106,4 @@ exe = EXE(
     console=True,
     disable_windowed_traceback=False,
 )
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="bookai-server")

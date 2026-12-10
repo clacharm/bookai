@@ -4,6 +4,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.6.4] — 2026-12-10
+
+### Modifié
+
+- Application de bureau : le backend est livré en dossier dans les ressources de l'app (PyInstaller « onedir »)
+  et non plus en un seul fichier à décompresser à chaque lancement ; il répond en 1 à 2 s au lieu de 6 à 10 s.
+
+### Corrigé
+
+- Application de bureau : la sortie du backend est écrite dans `serveur.log` (`~/Library/Logs/bookai/`,
+  `~/.local/state/bookai/` sous Linux ; le lancement précédent reste dans `serveur.log.1`), avec la version,
+  le port et le PATH de chaque essai. Un backend qui s'arrête avant d'être prêt est relancé une fois, sur un
+  autre port ; au second échec, la page d'attente affiche l'erreur et la fin du journal tout de suite, au lieu
+  d'attendre 90 s.
+
 ## [1.6.3] — 2026-12-10
 
 ### Ajouté

@@ -255,7 +255,7 @@ def app_process(
 ) -> tuple[int, Path | None]:
     """Le processus de l'application qui a lancé le sidecar, et son exécutable.
 
-    Un sidecar PyInstaller « onefile » tourne sous son propre chargeur (même exécutable) :
+    Un backend PyInstaller « onefile » (anciennes versions) tourne sous son propre chargeur (même exécutable) :
     on remonte au-dessus de lui jusqu'au premier ancêtre d'un autre exécutable.
     """
     pid = os.getppid() if ppid is None else ppid

@@ -2,19 +2,27 @@
 
 Une fenêtre native qui embarque le backend Python de bookai. Au lancement,
 l'application démarre `bookai-server serve --port <libre> --root ~/Mes_Livres`
-(exécutable PyInstaller livré en *sidecar*), attend que le port réponde, puis
-affiche `http://127.0.0.1:<port>/` : le backend sert l'API **et** la GUI React
-compilée (`src/bookai/web/static`). À la fermeture, le sidecar est arrêté.
+(PyInstaller en dossier, livré dans les ressources de l'app : rien à décompresser
+au lancement), attend que le port réponde, puis affiche `http://127.0.0.1:<port>/` :
+le backend sert l'API **et** la GUI React compilée (`src/bookai/web/static`). À la
+fermeture, le backend est arrêté.
+
+La sortie du backend est écrite dans `serveur.log` : `~/Library/Logs/bookai/` sous
+macOS, `~/.local/state/bookai/` sous Linux (le lancement précédent reste dans
+`serveur.log.1`). C'est le premier fichier à lire quand l'app reste sur la page
+d'attente. Un backend qui s'arrête avant d'être prêt est relancé une fois, sur un
+autre port ; au second échec, la page d'attente affiche l'erreur et la fin du journal.
 
 ```
 desktop/
 ├── ui/index.html          page d'attente (spinner) affichée avant le backend
 ├── sidecar/
 │   ├── entry.py           point d'entrée = commande `bookai`
-│   └── bookai-server.spec spec PyInstaller (un seul fichier, GUI embarquée)
+│   └── bookai-server.spec spec PyInstaller (un dossier, GUI embarquée)
 ├── src-tauri/
-│   ├── src/lib.rs         port libre, sidecar, attente, navigation, arrêt
-│   ├── tauri.conf.json    fenêtre, bundles (AppImage, deb, rpm), externalBin
+│   ├── src/lib.rs         port libre, backend, journal, relance, navigation, arrêt
+│   ├── tauri.conf.json    fenêtre, bundles (AppImage, deb, rpm, dmg), ressources
+│   ├── server/            backend copié par build-desktop.sh (non versionné)
 │   ├── capabilities/      aucune API Tauri exposée au JS
 │   └── icons/             générées par `npx tauri icon ../icon.png`
 └── icon.svg / icon.png    source de l'icône
