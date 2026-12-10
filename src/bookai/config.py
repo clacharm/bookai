@@ -27,12 +27,15 @@ class VolumeConfig(BaseModel):
 
     ``volume`` : rang du tome dans sa série (None : ancienne déclaration par simple nom de
     dossier, rang encore deviné). ``epub_main`` : source en texte de l'EPUB du tome, relative
-    à son dossier, quand son document principal assemble des PDF.
+    à son dossier, quand son document principal assemble des PDF. ``title``/``subtitle`` :
+    titre du tome quand son .tex ne le donne pas lisiblement (titre construit par macro).
     """
 
     dir: str
     volume: int | None = Field(default=None, ge=0)
     epub_main: str | None = None
+    title: str | None = None
+    subtitle: str | None = None
     # Version étudiant du tome (PDF relatif au dossier du tome, tâche [tasks] qui le produit)
     student_pdf: str | None = None
     student_task: str | None = None

@@ -150,8 +150,8 @@ def compilation_title(project_dir: Path, cfg: BookaiConfig, main: Path) -> str |
     """Titre publié du livrable compilé depuis ``main`` : « Titre – Série – Tome N » pour un volume de série."""
     from bookai import series
 
-    if cfg.documents is not None:
-        return None
+    if cfg.documents is not None and not series.is_volume_main(project_dir, cfg, main):
+        return None  # les documents d'un recueil gardent leur nom ; ses tomes ont un titre publié
     translation = translation_of(project_dir, cfg, main)
     if translation is not None:
         title = translation_title(project_dir, cfg, translation)[0]

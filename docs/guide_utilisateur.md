@@ -482,7 +482,8 @@ projet. Deux livres de même titre donnent « Titre.pdf » et « Titre (2).pdf �
 
 La commande inclut les projets des sous-dossiers et tous les tomes des
 collections. Elle exclut les archives (`_ressources`, dossiers cachés…) et
-les recueils de documents autonomes, comme la bibliothèque. Les compilations
+les recueils de documents autonomes sans tomes, comme la bibliothèque (d'un
+recueil à tomes, seuls les tomes sont compilés). Les compilations
 s'appliquent aussi au livre assemblé à la racine d'une collection. Dans un
 tome sans `livre.tex` ni `main.tex`, un unique fichier autonome contenant
 `\documentclass` est reconnu ; plusieurs candidats sont signalés sans choix
@@ -712,6 +713,26 @@ assembler = "make fascicules"          # commandes lancées depuis la page Docum
 
 La page **🎓 Documents** montre l'état de chaque PDF (à jour, périmé, absent)
 et compile un document dans chaque version.
+
+Un recueil n'est pas dans la bibliothèque, sauf s'il déclare des **tomes** : il
+devient alors une série, avec une carte par tome. Le document principal d'un tome
+porte le même nom que `[latex] main`, dans le dossier du tome ; `title` et `subtitle`
+donnent le titre du tome quand son `.tex` le construit par une macro. Les autres
+documents restent sur la page Documents et gardent leurs noms ; `compile-all` ne
+compile que les tomes.
+
+```toml
+[structure]
+mode = "multi-volume"
+volumes = [
+  { dir = "but1", volume = 1, title = "Comprendre l'APC", student_pdf = "fascicule-etudiant.pdf", student_task = "etudiant-but1" },
+  { dir = "but2", volume = 2, title = "Le PAÉ en BUT2" },
+]
+[latex]
+main = "but1/guide-enseignant.tex"     # carte : guide enseignant ; bouton « Étudiant » : fascicule
+[library]
+collection = "APC et PAÉ en BUT GEII"
+```
 
 ---
 

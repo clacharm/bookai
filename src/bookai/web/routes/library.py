@@ -67,13 +67,13 @@ class KeywordsRequest(BaseModel):
 
 @router.get("", response_model=list[BookCard])
 def list_books(settings: WebSettings = Depends(_get_settings)) -> list[BookCard]:
-    """Tous les livres avec leurs livrables ; les recueils de documents sont exclus."""
+    """Tous les livres avec leurs livrables ; les recueils de documents sans tomes sont exclus."""
     cards: list[BookCard] = []
     root = settings.books_root.resolve()
     for project_dir in find_project_dirs(settings.books_root):
         try:
             cfg = load_book_toml(project_dir / "book.toml")
-            if cfg.documents is not None:
+            if not library.in_library(cfg):
                 continue
             books = library.describe_all(project_dir)
         except ConfigError:

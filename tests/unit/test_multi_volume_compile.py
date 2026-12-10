@@ -158,11 +158,16 @@ def test_stream_publishes_titled_volume(collection: Path) -> None:
     assert websocket.send_json.call_args.args[0]["success"] is True
 
 
-def test_documents_keep_original_names(collection: Path) -> None:
+def test_documents_keep_original_names_except_tomes(collection: Path) -> None:
+    """Les documents d'un recueil gardent leur nom ; le document principal d'un tome a son titre publié."""
     from bookai.config import DocumentsConfig
 
+    (collection / "tome-2" / "kit.tex").write_text("\\documentclass{article}", encoding="utf-8")
     cfg = load_book_toml(collection / "book.toml")
     cfg.documents = DocumentsConfig()
+    assert compilation_title(collection, cfg, collection / "tome-2/kit.tex") is None
+    assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") == "Transmission numérique – Tome 2"
+    cfg.structure.mode = "mono-volume"
     assert compilation_title(collection, cfg, collection / "tome-2/livre.tex") is None
 
 

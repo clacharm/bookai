@@ -159,19 +159,19 @@ def find_deliverables(project_dir: Path, cfg: BookaiConfig, *, is_volume: bool =
     main = project_dir / cfg.latex.main
     stem = title_to_filename(resolve_title(project_dir, cfg)[0])
     published = title_to_filename(compilation_title(project_dir, cfg, main) or "")  # « Titre – Série – Tome N »
+    # Un PDF au nom libre n'est qu'un repli : dans un dossier à plusieurs documents (kits d'un recueil),
+    # le plus récent n'est pas forcément le livre.
     pdf = _first_existing(
         project_dir,
         *([main.parent / f"{published}.pdf"] if published and published != stem else []),
         main.parent / f"{stem}.pdf",
         main.with_suffix(".pdf"),
-        *filter(None, [_newest_loose_pdf(main.parent, liseuse=False)]),
-    )
+    ) or _first_existing(project_dir, *filter(None, [_newest_loose_pdf(main.parent, liseuse=False)]))
     liseuse = _first_existing(
         project_dir,
         main.parent / f"{stem} (liseuse).pdf",
         main.parent / f"{main.stem}-ereader.pdf",
-        *filter(None, [_newest_loose_pdf(main.parent, liseuse=True)]),
-    )
+    ) or _first_existing(project_dir, *filter(None, [_newest_loose_pdf(main.parent, liseuse=True)]))
     epub_dir = (main.parent if is_volume else project_dir) / "epub"
     epub = _first_existing(project_dir, epub_dir / f"{stem}.epub", epub_dir / f"{main.stem}.epub")
     if epub is None and epub_dir.is_dir():
@@ -337,17 +337,23 @@ def volume_label(volume_dir_name: str) -> tuple[str, int] | None:
 
 def volume_cfg(cfg: BookaiConfig, project_dir: Path, volume: str) -> tuple[BookaiConfig, Path] | None:
     """Config du tome ``volume`` (dossier) avec son .tex principal, ou None s'il n'en a pas."""
+    from bookai import series
+
     if volume not in cfg.structure.volume_dirs:  # jamais un chemin arbitraire venu de l'URL
         return None
-    for name in ("livre.tex", "main.tex"):
-        if (project_dir / volume / name).is_file():
-            vcfg = cfg.model_copy(deep=True)
-            vcfg.latex.main = f"{volume}/{name}"
-            # Le titre global du projet ne doit pas s'imposer aux tomes ; le .tex principal du tome fait foi.
-            vcfg.library.title = None
-            vcfg.library.cover = None
-            return vcfg, project_dir / volume
-    return None
+    main = series.volume_main(project_dir, cfg, volume)  # même document que la compilation
+    # Seuls les noms explicites font un tome de la bibliothèque, pas l'unique .tex deviné du dossier.
+    if not main.is_file() or main.name not in {Path(cfg.latex.main).name, "livre.tex", "main.tex"}:
+        return None
+    # Le titre global du projet ne doit pas s'imposer aux tomes : titre déclaré du tome, sinon son .tex.
+    vcfg = series.volume_cfg(project_dir, cfg, main)
+    vcfg.library.cover = None
+    return vcfg, project_dir / volume
+
+
+def in_library(cfg: BookaiConfig) -> bool:
+    """Livre de la bibliothèque : tout projet, sauf un recueil de documents qui ne déclare pas de tomes."""
+    return cfg.documents is None or (cfg.structure.mode == "multi-volume" and bool(cfg.structure.volumes))
 
 
 def describe_all(project_dir: Path) -> list[LibraryBook]:

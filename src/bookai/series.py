@@ -62,11 +62,22 @@ def _volume_dir(project_dir: Path, cfg: BookaiConfig, main: Path) -> str | None:
     return directory if cfg.structure.volume(directory) is not None else None
 
 
+def is_volume_main(project_dir: Path, cfg: BookaiConfig, main: Path) -> bool:
+    """``main`` est le document principal d'un tome déclaré."""
+    directory = _volume_dir(project_dir, cfg, main)
+    return directory is not None and main == volume_main(project_dir, cfg, directory)
+
+
 def volume_cfg(project_dir: Path, cfg: BookaiConfig, main: Path) -> BookaiConfig:
     """Config vue depuis ``main`` : pour un tome, son .tex fait foi (titre global ignoré)."""
     vcfg = cfg.model_copy(deep=True)
     vcfg.latex.main = main.relative_to(project_dir).as_posix()
     vcfg.library.title = None
+    directory = _volume_dir(project_dir, cfg, main)
+    entry = cfg.structure.volume(directory) if directory is not None else None
+    if entry is not None and entry.title and main == volume_main(project_dir, cfg, entry.dir):
+        vcfg.library.title = entry.title
+        vcfg.project.subtitle = entry.subtitle
     return vcfg
 
 

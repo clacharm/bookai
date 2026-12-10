@@ -322,3 +322,14 @@ def test_epub_uses_epub_main_instead_of_skipping_assembly(books: Path) -> None:
     sources = {call.args[1].name for call in export.call_args_list}
     assert "livre_texte.tex" in sources
     assert "3/3 EPUB" in result.output
+
+
+def test_documents_project_with_tomes_compiles_its_tomes_only(tmp_path: Path) -> None:
+    """Un recueil qui déclare des tomes : ses tomes sont compilés sous leur titre, pas ses autres documents."""
+    project = _project(tmp_path, "apc", collection=True, documents=True)
+    (project / "tome-1" / "kit.tex").write_text("\\documentclass{article}", encoding="utf-8")
+    with patch("bookai.commands.compile_all_cmd.latexmk_available", return_value=False):
+        result = _run(tmp_path, "--dry-run")
+    assert result.exit_code == 0, result.output
+    assert "2 compilation(s)" in result.output and "0 recueil(s)" in result.output
+    assert "Premier" in result.output and "Second" in result.output and "kit" not in result.output

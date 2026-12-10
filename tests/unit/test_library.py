@@ -391,3 +391,61 @@ def test_export_lists_previous_copies_to_delete(books: Path, monkeypatch: pytest
     _books_library(monkeypatch, [("Caducé", "Caducé.pdf", 2_000.0)])
     r = _client(books).post("/api/library/export-books", json={"slugs": ["caduce"], "format": "pdf"}).json()
     assert r["previous"] == {"Caducé": ["Caducé.pdf"]}
+
+
+RECUEIL_TOMES = (
+    '[project]\nname = "APC"\n[structure]\nmode = "multi-volume"\nvolumes = [\n'
+    '  { dir = "but1", volume = 1, title = "Comprendre l\'APC", subtitle = "BUT1",'
+    ' student_pdf = "fascicule-etudiant.pdf", student_task = "etu1" },\n'
+    '  { dir = "but2", volume = 2, title = "Le PAÉ en BUT2" },\n]\n'
+    '[latex]\nmain = "but1/guide-enseignant.tex"\n[library]\ncollection = "APC et PAÉ"\n'
+    '[documents]\ninclude = ["**/*.tex"]\n[tasks]\netu1 = "make etudiant"\n'
+)
+
+
+@pytest.fixture
+def recueil(tmp_path: Path) -> Path:
+    """Recueil de documents dont chaque formation est un tome : guide (principal), fascicule, kits."""
+    import os
+
+    proj = tmp_path / "apc"
+    proj.mkdir()
+    (proj / "book.toml").write_text(RECUEIL_TOMES, encoding="utf-8")
+    for vol in ("but1", "but2"):
+        (proj / vol).mkdir()
+        for doc in ("guide-enseignant", "fascicule-etudiant", "kit-jeu"):
+            (proj / vol / f"{doc}.tex").write_text("\\documentclass{article}\\coursnom{jeu « \\nomjeu{} »}", "utf-8")
+        (proj / vol / "guide-enseignant.pdf").write_bytes(b"%PDF guide")
+        (proj / vol / "fascicule-etudiant.pdf").write_bytes(b"%PDF etu")
+        os.utime(proj / vol / "guide-enseignant.pdf", (1_000_000, 1_000_000))
+        (proj / vol / "kit-verrouille-A.pdf").write_bytes(b"%PDF kit")
+    return tmp_path
+
+
+@pytest.mark.unit
+def test_documents_project_with_tomes_shows_one_card_per_tome(recueil: Path) -> None:
+    cards = _client(recueil).get("/api/library").json()
+    assert [(c["id"], c["volume_label"], c["title"], c["subtitle"], c["collection"]) for c in cards] == [
+        ("apc#but1", "Tome 1", "Comprendre l'APC", "BUT1", "APC et PAÉ"),
+        ("apc#but2", "Tome 2", "Le PAÉ en BUT2", None, "APC et PAÉ"),
+    ]
+    # Le document principal du tome est le guide (nom de [latex] main), jamais un kit plus récent.
+    assert cards[0]["formats"]["pdf"] == "but1/guide-enseignant.pdf"
+    assert cards[0]["student_pdf"] == "but1/fascicule-etudiant.pdf"
+    assert cards[1]["student_pdf"] is None
+
+
+@pytest.mark.unit
+def test_volume_without_livre_tex_uses_latex_main_name(recueil: Path) -> None:
+    found = library.volume_cfg(load_book_toml(recueil / "apc" / "book.toml"), recueil / "apc", "but2")
+    assert found is not None
+    assert found[0].latex.main == "but2/guide-enseignant.tex"
+
+
+@pytest.mark.unit
+def test_volume_with_guessed_main_only_is_not_a_library_tome(multi: Path) -> None:
+    """Un tome sans livre.tex ni le nom de [latex] main n'a pas de carte, même s'il a un seul .tex."""
+    (multi / "coll" / "annexes").mkdir()
+    (multi / "coll" / "annexes" / "cours.tex").write_text("\\documentclass{book}", encoding="utf-8")
+    cfg = load_book_toml(multi / "coll" / "book.toml")
+    assert library.volume_cfg(cfg, multi / "coll", "annexes") is None

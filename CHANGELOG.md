@@ -4,6 +4,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- Bibliothèque : un recueil de documents qui déclare des tomes (`[structure] volumes`) devient une série,
+  une carte par tome (ex. APC et PAÉ en BUT GEII : un tome par formation, guide enseignant et fascicule
+  étudiant) ; ses autres documents restent sur la page Documents. `compile-all` compile ses tomes.
+- `book.toml` : `title` et `subtitle` d'un tome (`volumes = [{ dir, volume, title, subtitle }]`), quand son
+  `.tex` construit le titre par une macro.
+
+### Corrigé
+
+- Bibliothèque : le document principal d'un tome se trouve aussi sous le nom de `[latex] main` (pas seulement
+  `livre.tex` ou `main.tex`), comme à la compilation.
+- Bibliothèque : un PDF au nom libre ne sert plus qu'à défaut de PDF nommé d'après le livre ; le plus récent
+  du dossier (un kit, une traduction) ne remplace plus le livre (`car-hackers-handbook` affichait le PDF
+  de sa traduction française).
+
 ## [1.6.2] — 2026-12-09
 
 ### Modifié

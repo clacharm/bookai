@@ -16,6 +16,7 @@ from bookai.compile_runner import latexmk_available, run_latexmk_variant, run_pr
 from bookai.config import BookaiConfig, TranslationConfig
 from bookai.documents import project_env
 from bookai.errors import BookaiError, LatexCompileError
+from bookai.library import in_library
 from bookai.project import BookaiProject
 from bookai.series import prepare_series_file, student_version, volume_main
 from bookai.titles import compilation_title
@@ -229,7 +230,7 @@ def compile_all_cmd(
             console.print(f"[red]✗ {label} : {exc}[/red]")
             continue
         cfg = project.config
-        if cfg.documents is not None:
+        if not in_library(cfg):  # recueil sans tomes ; d'un recueil à tomes, seuls les tomes
             skipped += 1
             continue
 
