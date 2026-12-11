@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.6.6] — 2026-12-11
+
 ### Corrigé
 
 - Page d'un projet à tomes : la carte « Lire » propose chaque tome ; ses boutons ouvraient le lecteur
