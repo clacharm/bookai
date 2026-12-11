@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router'
 import { BookCover } from '../components/BookCover'
 import { KeywordsEditor } from '../components/KeywordsEditor'
 import { useLibrary } from '../hooks/useLibrary'
-import { FORMAT_LABELS, openPdf, type BookFormat } from '../lib/api'
+import { FORMAT_LABELS, openPdf, readUrl, type BookCard, type BookFormat } from '../lib/api'
 import { useProject } from '../hooks/useProject'
 import { useTexFiles } from '../hooks/useTexFiles'
 import { GitBadge } from '../components/GitBadge'
@@ -18,7 +18,9 @@ export default function ProjectDetail() {
   const { slug } = useParams<{ slug: string }>()
   const { data: project, isLoading, isError, error, refetch } = useProject(slug)
   const { data: books } = useLibrary()
-  const book = books?.find((b) => b.slug === slug)
+  // Un projet à tomes donne un livre par tome : chacun s'ouvre avec son `volume`.
+  const projectBooks = books?.filter((b) => b.slug === slug) ?? []
+  const book = projectBooks[0]
 
   if (isLoading) {
     return <LoadingBlock />
@@ -193,31 +195,18 @@ export default function ProjectDetail() {
             <Card title="Lire">
               <div className="flex gap-4">
                 <BookCover book={book} className="aspect-[3/4] w-24 shrink-0 rounded-sm shadow" />
-                <div className="flex flex-col gap-2">
-                  {(['pdf', 'liseuse', 'epub'] as BookFormat[]).map((f) =>
-                    book.formats[f] ? (
-                      <Link
-                        key={f}
-                        to={`/library/${book.slug}/read?format=${f}`}
-                        title={book.formats[f] ?? undefined}
-                        className="px-3 py-1.5 rounded bg-slate-900 text-white text-sm text-center hover:bg-slate-700"
-                      >
-                        📖 {FORMAT_LABELS[f]}
-                      </Link>
-                    ) : (
-                      <span key={f} className="px-3 py-1.5 rounded bg-slate-100 text-slate-400 text-sm text-center">
-                        {FORMAT_LABELS[f]} — à compiler
-                      </span>
-                    ),
-                  )}
-                  <Link
-                    to={`/library/${book.slug}/read?notes=1`}
-                    title="Notes de lecture : idées et améliorations, pour l'auteur et les IA"
-                    className="px-3 py-1.5 rounded bg-amber-100 text-amber-900 text-sm text-center hover:bg-amber-200"
-                  >
-                    📝 Notes de lecture
-                  </Link>
-                </div>
+                {projectBooks.length > 1 ? (
+                  <ul className="flex flex-col gap-2 text-sm">
+                    {projectBooks.map((b) => (
+                      <li key={b.id}>
+                        <span className="block text-slate-700">{b.volume_label ?? b.volume_dir}</span>
+                        <ReadLinks book={b} compact />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ReadLinks book={book} />
+                )}
               </div>
             </Card>
           )}
@@ -350,5 +339,38 @@ function MonoBookFilesSection({ slug, mainPath }: { slug: string; mainPath: stri
         <p className="text-sm text-slate-500">Aucun fichier .tex.</p>
       )}
     </Card>
+  )
+}
+
+/** Boutons de lecture d'un livre ou d'un tome (le tome passe dans `?volume=`). */
+function ReadLinks({ book, compact = false }: { book: BookCard; compact?: boolean }) {
+  const pill = compact ? 'px-2 py-0.5 text-xs' : 'px-3 py-1.5 text-sm'
+  return (
+    <div className={compact ? 'flex flex-wrap gap-1 mt-0.5' : 'flex flex-col gap-2'}>
+      {(['pdf', 'liseuse', 'epub'] as BookFormat[]).map((f) =>
+        book.formats[f] ? (
+          <Link
+            key={f}
+            to={readUrl(book, f)}
+            title={book.formats[f] ?? undefined}
+            className={`${pill} rounded bg-slate-900 text-white text-center hover:bg-slate-700`}
+          >
+            {compact ? '' : '📖 '}{FORMAT_LABELS[f]}
+          </Link>
+        ) : compact ? null : (
+          <span key={f} className={`${pill} rounded bg-slate-100 text-slate-400 text-center`}>
+            {FORMAT_LABELS[f]} — à compiler
+          </span>
+        ),
+      )}
+      {compact && !Object.values(book.formats).some(Boolean) && <span className="text-xs text-slate-400">à compiler</span>}
+      <Link
+        to={`${readUrl(book)}${book.volume_dir ? '&' : '?'}notes=1`}
+        title="Notes de lecture : idées et améliorations, pour l'auteur et les IA"
+        className={`${pill} rounded bg-amber-100 text-amber-900 text-center hover:bg-amber-200`}
+      >
+        📝 {compact ? 'Notes' : 'Notes de lecture'}
+      </Link>
+    </div>
   )
 }

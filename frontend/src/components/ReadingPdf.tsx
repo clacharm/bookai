@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import 'pdfjs-dist/web/pdf_viewer.css'
+import { inDesktopApp } from '../lib/api'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -33,7 +34,7 @@ function editable(target: EventTarget | null): boolean {
 /** Endroit du PDF à montrer (synchronisation avec la source) : page, boîte en points depuis le haut gauche. */
 export interface PdfReveal { page: number; x: number; y: number; w: number; h: number; mark: boolean; nonce: number }
 
-export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, tools }: {
+export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, tools, onSystemOpen }: {
   url: string; page: number; onPage: (page: number) => void
   /** Clic (ou fin de sélection) sur la page : point en points PDF, depuis le haut gauche. */
   onPoint?: (page: number, x: number, y: number) => void
@@ -43,6 +44,8 @@ export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, t
   reveal?: PdfReveal | null
   /** Boutons ajoutés à droite de la barre (détacher / rattacher le volet). */
   tools?: ReactNode
+  /** Application de bureau : ouvre le PDF dans Aperçu (un lien `target="_blank"` n'y fait rien). */
+  onSystemOpen?: () => void
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState('')
@@ -305,7 +308,9 @@ export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, t
       <select aria-label="Zoom PDF" value={zoom} onChange={e => setZoom(Number(e.target.value))} className="ml-auto rounded border border-slate-300">
         <option value="1">Largeur</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option>
       </select>
-      <a href={`${url}#page=${page}`} target="_blank" rel="noreferrer" className="text-blue-600">Lecteur système</a>
+      {onSystemOpen
+        ? <button type="button" onClick={onSystemOpen} className="text-blue-600 hover:underline">Lecteur système</button>
+        : !inDesktopApp && <a href={`${url}#page=${page}`} target="_blank" rel="noreferrer" className="text-blue-600">Lecteur système</a>}
       {tools}
     </div>
     <div ref={container} onWheel={surMolette} onScroll={surDefilement} className="flex-1 min-h-0 overflow-auto overscroll-contain bg-slate-200 p-4">

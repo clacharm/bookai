@@ -177,3 +177,30 @@ def test_open_pdf_route_viewer_error(fake_root: Path) -> None:
         r = _client(fake_root).post("/api/projects/demo/open-pdf?path=main.pdf")
     assert r.status_code == 500
     assert "xdg-open" in r.json()["detail"]
+
+
+def test_save_download_copies_to_downloads(fake_root: Path, tmp_path: Path) -> None:
+    downloads = tmp_path / "Downloads"
+    with patch("bookai.web.routes.files.downloads_dir", return_value=downloads):
+        r = _client(fake_root).post("/api/projects/demo/save-download?path=main.pdf")
+    assert r.status_code == 200
+    assert r.json() == {"saved": str(downloads / "main.pdf"), "name": "main.pdf"}
+    assert (downloads / "main.pdf").read_bytes() == b"%PDF-1.4\n%fake\n"
+
+
+def test_save_download_never_overwrites(fake_root: Path, tmp_path: Path) -> None:
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    (downloads / "main.pdf").write_text("ancien")
+    (downloads / "main (1).pdf").write_text("ancien")
+    with patch("bookai.web.routes.files.downloads_dir", return_value=downloads):
+        r = _client(fake_root).post("/api/projects/demo/save-download?path=main.pdf")
+    assert r.json()["name"] == "main (2).pdf"
+    assert (downloads / "main.pdf").read_text() == "ancien"
+
+
+def test_save_download_refuses_traversal(fake_root: Path, tmp_path: Path) -> None:
+    with patch("bookai.web.routes.files.downloads_dir", return_value=tmp_path / "Downloads"):
+        r = _client(fake_root).post("/api/projects/demo/save-download?path=../../etc/passwd")
+    assert r.status_code in (400, 404)
+    assert not (tmp_path / "Downloads").exists()

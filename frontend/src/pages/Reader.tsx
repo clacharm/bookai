@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLibrary } from '../hooks/useLibrary'
 import { useConfirm } from '../hooks/useConfirm'
@@ -8,7 +8,7 @@ import { SourceNotesPane } from '../components/SourceNotesPane'
 import { ReadingPdf, type PdfReveal } from '../components/ReadingPdf'
 import { ReaderSourceEditor } from '../components/ReaderSourceEditor'
 import { detachPane, openReaderLink, PANE_LABELS, type LinkMessage, type ReaderPane } from '../lib/readerLink'
-import { compileChapter, compileProject, fetchProject, fetchTexFiles, fileUrl, FORMAT_LABELS, type BookFormat } from '../lib/api'
+import { compileChapter, compileProject, fetchProject, fetchTexFiles, fileUrl, FORMAT_LABELS, inDesktopApp, openPdf, saveDownload, type BookFormat } from '../lib/api'
 import { aiError, fetchPageSources, synctexEdit, synctexView } from '../lib/readingApi'
 import { LoadingBlock } from '../components/ui'
 
@@ -94,7 +94,11 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
   const { data: books, isLoading } = useLibrary()
   const qc = useQueryClient()
   const confirm = useConfirm()
+  const location = useLocation()
   const book = books?.find(b => b.slug === slug && (b.volume_dir ?? null) === volume)
+  // Projet à tomes ouvert sans tome (lien du projet, ancien marque-page) : premier tome.
+  const firstVolume = !book && volume === null ? books?.find(b => b.slug === slug && b.volume_dir) : undefined
+  const [downloadInfo, setDownloadInfo] = useState('')
   const format = FORMATS.find(f => f === requested && book?.formats[f]) ?? FORMATS.find(f => book?.formats[f]) ?? null
   const fullPath = format ? book?.formats[format] ?? null : null
   const [view, setView] = useState<ReaderView>(initialNotes ? 'cote' : 'livre')
@@ -267,6 +271,11 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
   useEffect(() => { linkRef.current?.post({ type: 'busy', busy: dirty || editorDirty }) }, [dirty, editorDirty])
 
   if (isLoading) return <LoadingBlock />
+  if (firstVolume?.volume_dir) {
+    const query = new URLSearchParams(location.search)
+    query.set('volume', firstVolume.volume_dir)
+    return <Navigate replace to={`${location.pathname}?${query.toString()}`} />
+  }
   if (!book) return <p className="p-8 text-red-700">Livre introuvable : {slug}</p>
   const currentFileUrl = filePdf?.source === source && filePdf.format === format ? filePdf.url : null
   const pageLabel = format === 'epub' ? 'EPUB' : `PDF ${scope === 'file' ? 'du fichier' : 'du livre'}, page ${page}`
@@ -342,7 +351,11 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
       <button type="button" onClick={toggleEditor} aria-pressed={editorOpen} title="Afficher ou replier le source LaTeX à gauche"
         className={`ml-auto rounded border border-slate-300 px-3 py-1 ${editorOpen ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>✏️ Source LaTeX</button>
       <div className="flex rounded border border-slate-300 overflow-hidden">{VIEWS.map(([v, label]) => <button key={v} type="button" onClick={() => { setView(v); if (v !== 'livre') setNotesMounted(true) }} className={`px-3 py-1 ${view === v ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>{label}</button>)}</div>
-      {fullPath && <a href={fileUrl(slug, fullPath)} download className="text-blue-600">Télécharger</a>}
+      {fullPath && (inDesktopApp
+        ? <button type="button" className="text-blue-600 hover:underline" title="Copier le fichier dans Téléchargements"
+            onClick={() => { setDownloadInfo('Téléchargement…'); saveDownload(slug, fullPath).then(name => setDownloadInfo(`Enregistré dans Téléchargements : ${name}`), e => setDownloadInfo(aiError(e))) }}>Télécharger</button>
+        : <a href={fileUrl(slug, fullPath)} download className="text-blue-600">Télécharger</a>)}
+      {downloadInfo && <span role="status" className="text-xs text-slate-600">{downloadInfo}</span>}
       {PANES.filter(pane => detached[pane]).map(pane => <button key={pane} type="button" onClick={() => reattach(pane)} title="Volet ouvert dans une autre fenêtre : le ramener ici"
         className="rounded border border-blue-300 bg-blue-50 px-2 py-1 text-xs text-blue-800">↩ Rattacher : {PANE_LABELS[pane]}</button>)}
       <Link to={`/projects/${slug}`} className="text-blue-600">Ouvrir le projet</Link>
@@ -396,7 +409,7 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
         onReset={() => setWidths({ ...widths, editor: DEFAULT_WIDTHS.editor })} />}
       <div onPointerDownCapture={touch('pdf')} onWheelCapture={touch('pdf')} onKeyDownCapture={touch('pdf')} className={`min-h-0 min-w-0 bg-slate-100 ${visPdf ? 'flex-1' : 'hidden'}`}>
         {format === 'epub' && fullPath ? <Suspense fallback={<LoadingBlock />}><EpubReader key={fullPath} url={fileUrl(slug, fullPath)} /></Suspense> : <>
-          <div className={`h-full ${scope === 'file' ? 'hidden' : ''}`}>{fullPath ? <ReadingPdf key={`${fullPath}:${revision}`} url={fileUrl(slug, fullPath)} page={bookPage} onPage={p => { setBookPage(p); if (!dirty) setFollowSource(true) }}
+          <div className={`h-full ${scope === 'file' ? 'hidden' : ''}`}>{fullPath ? <ReadingPdf key={`${fullPath}:${revision}`} url={fileUrl(slug, fullPath)} onSystemOpen={inDesktopApp ? () => void openPdf(slug, fullPath) : undefined} page={bookPage} onPage={p => { setBookPage(p); if (!dirty) setFollowSource(true) }}
             reveal={pdfReveal} tools={paneButton('pdf')}
             onPoint={canSync ? (page, x, y) => void showInSource(page, x, y, true) : undefined}
             onViewCenter={canSync ? (page, x, y) => { if (syncScroll && sourceSomewhere && leads('pdf')) void showInSource(page, x, y, false) } : undefined} /> : <p className="p-8">Aucun PDF compilé. Compilez le livre depuis le projet.</p>}</div>

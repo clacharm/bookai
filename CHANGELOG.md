@@ -4,6 +4,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Corrigé
+
+- Page d'un projet à tomes : la carte « Lire » propose chaque tome ; ses boutons ouvraient le lecteur
+  sans tome, d'où « Livre introuvable : <projet> ». Le lecteur ouvert sans tome passe au premier tome.
+- Application de bureau : « Télécharger » copie le livrable dans Téléchargements par le serveur local et
+  affiche le nom retenu (sans écraser un fichier existant) ; la fenêtre l'enregistrait jusqu'ici sans
+  rien montrer. « Lecteur système » ouvre le PDF dans Aperçu, un lien vers un nouvel onglet n'y faisant rien.
+
 ## [1.6.5] — 2026-12-11
 
 ### Ajouté

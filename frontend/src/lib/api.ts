@@ -239,6 +239,16 @@ export async function openPdf(slug: string, path: string): Promise<void> {
   window.open(pdfUrl(slug, path), "_blank", "noopener");
 }
 
+/** Application de bureau : copie un livrable dans Téléchargements (le serveur local
+ *  l'écrit lui-même) et renvoie le nom retenu ; sa fenêtre enregistre un lien
+ *  `download` sans rien montrer. */
+export async function saveDownload(slug: string, path: string): Promise<string> {
+  const { data } = await api.post<{ saved: string; name: string }>(
+    `/projects/${slug}/save-download`, null, { params: { path } },
+  );
+  return data.name;
+}
+
 export function fileRawUrl(slug: string, path: string): string {
   return `/api/projects/${slug}/files/${path}/raw`;
 }

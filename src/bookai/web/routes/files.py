@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+import shutil
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -173,6 +174,41 @@ def open_pdf_in_viewer(
     except ViewerError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return {"opened": path}
+
+
+def downloads_dir() -> Path:
+    """Dossier Téléchargements de l'utilisateur."""
+    return Path.home() / "Downloads"
+
+
+def _free_name(directory: Path, name: str) -> Path:
+    """`name` dans `directory`, ou `stem (n).ext` s'il est pris : rien n'est écrasé."""
+    target = directory / name
+    stem, suffix = Path(name).stem, Path(name).suffix
+    n = 1
+    while target.exists():
+        target = directory / f"{stem} ({n}){suffix}"
+        n += 1
+    return target
+
+
+@router.post("/save-download")
+def save_download(
+    slug: str,
+    path: str = Query(..., description="Chemin relatif du fichier dans le projet"),
+    settings: WebSettings = Depends(_get_settings),
+) -> dict[str, str]:
+    """Copie un livrable dans le dossier Téléchargements et renvoie son chemin.
+
+    Sert à l'application de bureau : sa fenêtre enregistre un lien `download` sans
+    rien afficher, l'utilisateur ne sait ni si le fichier est parti, ni où.
+    """
+    source = _resolve(slug, path, settings)
+    directory = downloads_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    target = _free_name(directory, source.name)
+    shutil.copyfile(source, target)
+    return {"saved": str(target), "name": target.name}
 
 
 @router.get("/tex-files", response_model=TexFilesResponse)
