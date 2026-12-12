@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.6.9] — 2026-12-12
+
 ### Corrigé
 
 - Projet en plusieurs tomes : la page du projet et la vue Projets affichent le nom de la
@@ -15,8 +17,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 ### Ajouté
 
 - Workflow GitHub « Paquets Linux » : AppImage, deb et rpm construits et joints à la release à
-  chaque tag (ou à la demande), sans passer par la Fedora. Il lit latex-correct avec le secret
-  `LATEX_CORRECT_TOKEN` et s'arrête sans échec tant que l'accès manque.
+  chaque tag (ou à la demande), sans passer par la Fedora. latex-correct, dont bookai dépend,
+  est désormais public (github.com/clacharm/latex-correct).
 - `scripts/release.sh` signale les paquets encore absents de la release (rpm, deb, AppImage, dmg).
 
 ## [1.6.8] — 2026-12-12
