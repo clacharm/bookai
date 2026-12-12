@@ -30,6 +30,72 @@ export interface ProjectSummary {
   git_ahead?: number | null;
   git_behind?: number | null;
   git_has_remote?: boolean;
+  /** Collection (série) du projet, null pour un livre isolé. */
+  collection?: string | null;
+  /** Collection mère d'une sous-collection (« Mathématiques » pour « Les fondements »). */
+  parent_collection?: string | null;
+  /** Rang de la sous-collection dans sa collection mère. */
+  collection_rank?: number | null;
+  /** Rang du livre dans sa collection. */
+  volume?: number | null;
+}
+
+/** Une collection de la vue Projets : ses livres, ou ses sous-collections. */
+export interface CollectionGroup {
+  name: string;
+  projects: ProjectSummary[];
+  /** Sous-collections (collection mère seulement), dans l'ordre de leur rang. */
+  children: CollectionGroup[];
+}
+
+const byVolumeThenName = (a: ProjectSummary, b: ProjectSummary) =>
+  (a.volume ?? 9999) - (b.volume ?? 9999) || a.name.localeCompare(b.name, "fr");
+
+/** Range les projets d'un dossier : livres isolés d'un côté, collections (et sous-collections) de l'autre. */
+export function groupByCollection(projects: ProjectSummary[]): {
+  loose: ProjectSummary[];
+  collections: CollectionGroup[];
+} {
+  const loose: ProjectSummary[] = [];
+  const top = new Map<string, CollectionGroup>();
+  const ranks = new Map<string, number>();
+  for (const p of projects) {
+    if (!p.collection) {
+      loose.push(p);
+      continue;
+    }
+    const topName = p.parent_collection || p.collection;
+    let group = top.get(topName);
+    if (!group) {
+      group = { name: topName, projects: [], children: [] };
+      top.set(topName, group);
+    }
+    if (p.parent_collection) {
+      let child = group.children.find((c) => c.name === p.collection);
+      if (!child) {
+        child = { name: p.collection, projects: [], children: [] };
+        group.children.push(child);
+      }
+      child.projects.push(p);
+      if (p.collection_rank != null) ranks.set(p.collection, p.collection_rank);
+    } else {
+      group.projects.push(p);
+    }
+  }
+  const collections = [...top.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  for (const g of collections) {
+    g.projects.sort(byVolumeThenName);
+    g.children.sort(
+      (a, b) => (ranks.get(a.name) ?? 9999) - (ranks.get(b.name) ?? 9999) || a.name.localeCompare(b.name, "fr"),
+    );
+    for (const c of g.children) c.projects.sort(byVolumeThenName);
+  }
+  return { loose, collections };
+}
+
+/** Lien de la page d'une collection (ou d'une collection mère). */
+export function collectionUrl(name: string): string {
+  return `/collections/${encodeURIComponent(name)}`;
 }
 
 /** Chemin lisible d'un projet à partir de son slug (`Pedagogie~robotique_but2` → `Pedagogie/robotique_but2`). */

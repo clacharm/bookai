@@ -53,6 +53,11 @@ class ProjectSummary(BaseModel):
     git_ahead: int | None = None
     git_behind: int | None = None
     git_has_remote: bool = False
+    # Série du projet (vue Projets regroupée par collection et sous-collection)
+    collection: str | None = None
+    parent_collection: str | None = None
+    collection_rank: int | None = None
+    volume: int | None = None
 
 
 class VersionInfo(BaseModel):

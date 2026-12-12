@@ -2,7 +2,9 @@ import { Link, useParams } from 'react-router'
 import { BookCover } from '../components/BookCover'
 import { KeywordsEditor } from '../components/KeywordsEditor'
 import { useLibrary } from '../hooks/useLibrary'
-import { FORMAT_LABELS, openPdf, readUrl, type BookCard, type BookFormat } from '../lib/api'
+import { collectionUrl, openPdf } from '../lib/api'
+import { ReadLinks } from '../components/ReadLinks'
+import { BatchCompileButton } from '../components/BatchCompileButton'
 import { useProject } from '../hooks/useProject'
 import { useTexFiles } from '../hooks/useTexFiles'
 import { GitBadge } from '../components/GitBadge'
@@ -40,11 +42,24 @@ export default function ProjectDetail() {
   if (!project) return null
 
   const isCollection = project.mode === 'multi-volume'
+  // Mode collection : compiler tous les tomes présents, chacun sous son nom de tome.
+  const tomeTargets = project.volumes
+    .filter((v) => v.present)
+    .map((v) => {
+      const b = projectBooks.find((x) => x.volume_dir === v.name)
+      return { slug: project.slug, tome: v.name, label: b?.volume_label ?? v.name }
+    })
+  const series = book?.collection ?? null
+  const parentSeries = book?.parent_collection ?? null
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
       <PageHeader
-        back={{ to: '/projects', label: 'Tous les projets' }}
+        back={
+          series
+            ? { to: collectionUrl(series), label: parentSeries ? `${parentSeries} › ${series}` : `Collection ${series}` }
+            : { to: '/projects', label: 'Tous les projets' }
+        }
         title={project.name}
         subtitle={
           <>
@@ -237,15 +252,19 @@ export default function ProjectDetail() {
               )}
               {isCollection && (
                 <p className="text-xs text-slate-500">
-                  Collection : bouton « Corriger » sur chaque tome ci-contre,
-                  ou entrer dans un tome pour toutes ses actions.
+                  Collection : les boutons de compilation traitent tous les tomes. Pour corriger
+                  ou compiler un seul tome, entrer dans ce tome.
                 </p>
               )}
-              <CompileButton
-                slug={project.slug}
-                versions={project.versions ?? []}
-                translations={project.translations ?? []}
-              />
+              {isCollection ? (
+                <BatchCompileButton targets={tomeTargets} what={`tous les tomes de « ${project.name} »`} />
+              ) : (
+                <CompileButton
+                  slug={project.slug}
+                  versions={project.versions ?? []}
+                  translations={project.translations ?? []}
+                />
+              )}
               {(project.pdf || (project.translations ?? []).length > 0) && (
                 <div className="rounded border border-slate-200 p-2 text-sm space-y-1" aria-label="PDF du livre">
                   {project.pdf && (
@@ -339,38 +358,5 @@ function MonoBookFilesSection({ slug, mainPath }: { slug: string; mainPath: stri
         <p className="text-sm text-slate-500">Aucun fichier .tex.</p>
       )}
     </Card>
-  )
-}
-
-/** Boutons de lecture d'un livre ou d'un tome (le tome passe dans `?volume=`). */
-function ReadLinks({ book, compact = false }: { book: BookCard; compact?: boolean }) {
-  const pill = compact ? 'px-2 py-0.5 text-xs' : 'px-3 py-1.5 text-sm'
-  return (
-    <div className={compact ? 'flex flex-wrap gap-1 mt-0.5' : 'flex flex-col gap-2'}>
-      {(['pdf', 'liseuse', 'epub'] as BookFormat[]).map((f) =>
-        book.formats[f] ? (
-          <Link
-            key={f}
-            to={readUrl(book, f)}
-            title={book.formats[f] ?? undefined}
-            className={`${pill} rounded bg-slate-900 text-white text-center hover:bg-slate-700`}
-          >
-            {compact ? '' : '📖 '}{FORMAT_LABELS[f]}
-          </Link>
-        ) : compact ? null : (
-          <span key={f} className={`${pill} rounded bg-slate-100 text-slate-400 text-center`}>
-            {FORMAT_LABELS[f]} — à compiler
-          </span>
-        ),
-      )}
-      {compact && !Object.values(book.formats).some(Boolean) && <span className="text-xs text-slate-400">à compiler</span>}
-      <Link
-        to={`${readUrl(book)}${book.volume_dir ? '&' : '?'}notes=1`}
-        title="Notes de lecture : idées et améliorations, pour l'auteur et les IA"
-        className={`${pill} rounded bg-amber-100 text-amber-900 text-center hover:bg-amber-200`}
-      >
-        📝 {compact ? 'Notes' : 'Notes de lecture'}
-      </Link>
-    </div>
   )
 }

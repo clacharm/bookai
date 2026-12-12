@@ -4,12 +4,17 @@ import { useTexFiles } from '../hooks/useTexFiles'
 import { TexFilesList } from '../components/TexFilesList'
 import { CompileButton } from '../components/CompileButton'
 import { SnapshotButton } from '../components/SnapshotButton'
-import { LoadingBlock } from '../components/ui'
+import { Card, LoadingBlock } from '../components/ui'
+import { BookCover } from '../components/BookCover'
+import { ReadLinks } from '../components/ReadLinks'
+import { useLibrary } from '../hooks/useLibrary'
 
 export default function VolumeDetail() {
   const { slug, volume } = useParams<{ slug: string; volume: string }>()
   const { data: project } = useProject(slug)
   const { data: files, isLoading, isError, error } = useTexFiles(slug, volume)
+  const { data: books } = useLibrary()
+  const book = books?.find((b) => b.slug === slug && b.volume_dir === volume)
 
   if (!slug || !volume) {
     return <div className="p-8 text-red-600">Paramètres manquants.</div>
@@ -41,7 +46,16 @@ export default function VolumeDetail() {
       </div>
 
       <header className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900 font-mono">{volume}</h1>
+        <h1 className="text-2xl font-bold text-slate-900">
+          {book ? (
+            <>
+              {book.volume_label && <span className="text-slate-500">{book.volume_label} · </span>}
+              {book.title}
+            </>
+          ) : (
+            <span className="font-mono">{volume}</span>
+          )}
+        </h1>
         <p className="text-sm text-slate-500 mt-1">
           {files?.length ?? 0} fichier(s) .tex
           {volumeMain && (
@@ -68,6 +82,14 @@ export default function VolumeDetail() {
 
         {/* Meme panneau d'actions que la racine projet, scope sur ce tome. */}
         <aside className="space-y-4">
+          {book && (
+            <Card title={`Lire${book.volume_label ? ` — ${book.volume_label}` : ''}`}>
+              <div className="flex gap-4">
+                <BookCover book={book} className="aspect-[3/4] w-24 shrink-0 rounded-sm shadow" />
+                <ReadLinks book={book} />
+              </div>
+            </Card>
+          )}
           <section className="bg-white rounded-lg border border-slate-200 p-5">
             <h2 className="font-semibold mb-3">Actions — {volume}</h2>
             <div className="space-y-3">

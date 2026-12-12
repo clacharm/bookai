@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useProjects } from '../hooks/useProjects'
 import { ProjectCard } from '../components/ProjectCard'
 import { Button, EmptyState, SkeletonCard } from '../components/ui'
-import { groupProjects, slugToPath, type ProjectSummary } from '../lib/api'
+import {
+  collectionUrl,
+  groupByCollection,
+  groupProjects,
+  slugToPath,
+  type CollectionGroup,
+  type ProjectSummary,
+} from '../lib/api'
 
 /** U3 (v0.16) : dashboard des projets avec recherche (`?q=`), filtres par
  *  type et état Git, tri. `/` met le focus dans la recherche. */
@@ -28,7 +35,7 @@ const GIT_OPTIONS: Array<[GitFilter, string, string]> = [
 
 function matches(p: ProjectSummary, q: string): boolean {
   if (!q) return true
-  return [p.name, p.slug, slugToPath(p.slug), p.group ?? '', p.language].join(' ').toLocaleLowerCase('fr').includes(q)
+  return [p.name, p.slug, slugToPath(p.slug), p.group ?? '', p.collection ?? '', p.parent_collection ?? '', p.language].join(' ').toLocaleLowerCase('fr').includes(q)
 }
 
 function gitMatches(p: ProjectSummary, f: GitFilter): boolean {
@@ -302,13 +309,90 @@ export default function Dashboard() {
                   </span>
                 </h3>
               )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {items.map((p) => (
-                  <ProjectCard key={p.slug} project={p} />
-                ))}
-              </div>
+              <GroupContent items={items} />
             </section>
           ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Largeur d'un encart de collection dans la grille de 3 colonnes : autant de colonnes que de cartes (3 au plus).
+const SPAN = ['', 'sm:col-span-1 lg:col-span-1', 'sm:col-span-2 lg:col-span-2', 'sm:col-span-2 lg:col-span-3']
+const COLS = ['', 'grid-cols-1', 'grid-cols-1 sm:grid-cols-2', 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3']
+const width = (n: number) => Math.max(1, Math.min(n, 3))
+
+function CardGrid({ items, cols = 3 }: { items: ProjectSummary[]; cols?: number }) {
+  return (
+    <div className={`grid gap-4 ${COLS[width(cols)]}`}>
+      {items.map((p) => (
+        <ProjectCard key={p.slug} project={p} />
+      ))}
+    </div>
+  )
+}
+
+/** En-tête de collection : on y entre (mode collection : lire, ouvrir et compiler tous ses livres). */
+function CollectionHeading({ group, sub = false }: { group: CollectionGroup; sub?: boolean }) {
+  const n = group.projects.length + group.children.reduce((acc, c) => acc + c.projects.length, 0)
+  return (
+    <div className={`mb-2 flex items-baseline gap-2 min-w-0 ${sub ? 'text-sm' : ''}`}>
+      <Link
+        to={collectionUrl(group.name)}
+        className={`font-semibold hover:underline truncate ${sub ? 'text-slate-600' : 'text-indigo-800'}`}
+        title={`Entrer dans la collection « ${group.name} » : ses livres, leur lecture et leur compilation`}
+      >
+        📚 {group.name} →
+      </Link>
+      <span className="text-xs text-slate-500 shrink-0">
+        {group.children.length > 0 && `${group.children.length} sous-collections · `}
+        {n} projet{n > 1 ? 's' : ''}
+      </span>
+    </div>
+  )
+}
+
+/** Encart d'une collection sans sous-collection : en-tête et cartes, sur autant de colonnes que de cartes. */
+function CollectionBlock({ group, sub = false }: { group: CollectionGroup; sub?: boolean }) {
+  const n = width(group.projects.length)
+  return (
+    <div className={`col-span-1 ${SPAN[n]} ${sub ? 'border-l-2 border-slate-200' : 'border-l-4 border-indigo-300'} pl-3`}>
+      <CollectionHeading group={group} sub={sub} />
+      <CardGrid items={group.projects} cols={n} />
+    </div>
+  )
+}
+
+/** Projets d'un dossier : collections (et sous-collections) en encarts, puis livres isolés. */
+function GroupContent({ items }: { items: ProjectSummary[] }) {
+  const { loose, collections } = groupByCollection(items)
+  const parents = collections.filter((c) => c.children.length > 0)
+  const simple = collections.filter((c) => c.children.length === 0)
+  return (
+    <div className="space-y-6">
+      {parents.map((c) => (
+        <div key={c.name} className="border-l-4 border-indigo-300 pl-3">
+          <CollectionHeading group={c} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {c.projects.length > 0 && <CollectionBlock group={{ ...c, name: c.name, children: [] }} sub />}
+            {c.children.map((child) => (
+              <CollectionBlock key={child.name} group={child} sub />
+            ))}
+          </div>
+        </div>
+      ))}
+      {simple.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-6">
+          {simple.map((c) => (
+            <CollectionBlock key={c.name} group={c} />
+          ))}
+        </div>
+      )}
+      {loose.length > 0 && (
+        <div>
+          {collections.length > 0 && <div className="mb-2 text-sm font-semibold text-slate-600">📖 Livres isolés</div>}
+          <CardGrid items={loose} />
         </div>
       )}
     </div>

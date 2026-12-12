@@ -10,7 +10,7 @@ from pathlib import Path
 from bookai import gitops
 from bookai.config import BookaiConfig, load_book_toml
 from bookai.git import git_branch, git_has_commits, git_status_porcelain
-from bookai.series_layout import group_of
+from bookai.series_layout import group_of, project_series
 from bookai.titles import resolve_title
 from bookai.web.models import (
     CompileInfo,
@@ -158,6 +158,10 @@ def _build_summary(books_root: Path, project_dir: Path) -> ProjectSummary:
         git_ahead=sync.ahead,
         git_behind=sync.behind,
         git_has_remote=sync.has_remote,
+        collection=project_series(cfg),
+        parent_collection=cfg.library.parent_collection or None,
+        collection_rank=cfg.library.collection_rank,
+        volume=cfg.library.volume,
     )
 
 

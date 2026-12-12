@@ -4,6 +4,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- Vue Projets regroupée par collection et sous-collection, dans chaque dossier : une collection
+  mère (Mathématiques, Architectures) montre ses sous-collections en encarts, puis viennent les
+  collections simples et les livres isolés. La recherche porte aussi sur les noms de collection.
+- Page d'une collection (`/collections/<nom>`), ouverte depuis son en-tête dans la vue Projets ou
+  depuis la page d'un de ses livres : chaque livre et chaque tome, avec couverture, lecture et
+  entrée dans le tome, et la compilation de toute la collection (PDF, liseuse ou EPUB), livre après
+  livre, avec le bilan de chacun et un bouton pour s'arrêter.
+
+### Modifié
+
+- Page d'un projet à tomes : les boutons de compilation traitent tous les tomes (mode collection) ;
+  la page d'un tome ne compile que ce tome.
+
+### Corrigé
+
+- Page d'un tome : la carte « Lire » (couverture, PDF, liseuse, EPUB, notes) y est de retour, et le
+  titre affiche le tome et son titre plutôt que le nom du dossier.
+
 ## [1.6.7] — 2026-12-12
 
 ### Corrigé

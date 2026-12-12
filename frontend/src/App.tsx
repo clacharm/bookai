@@ -11,6 +11,7 @@ const Library = lazy(() => import('./pages/Library'))
 const Reader = lazy(() => import('./pages/Reader'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'))
+const CollectionView = lazy(() => import('./pages/CollectionView'))
 const VolumeDetail = lazy(() => import('./pages/VolumeDetail'))
 const CorrectionView = lazy(() => import('./pages/CorrectionView'))
 const DecisionsEditor = lazy(() => import('./pages/DecisionsEditor'))
@@ -99,6 +100,7 @@ function App() {
           <Route path="/projects" element={<Dashboard />} />
           <Route path="/new" element={<CreateProject />} />
           <Route path="/shared" element={<SharedLibrary />} />
+          <Route path="/collections/:name" element={<CollectionView />} />
           <Route path="/projects/:slug" element={<ProjectDetail />} />
           <Route path="/projects/:slug/volumes/:volume" element={<VolumeDetail />} />
           <Route path="/projects/:slug/correct" element={<CorrectionView />} />

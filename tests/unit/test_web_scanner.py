@@ -75,6 +75,27 @@ def test_list_projects_sets_group(nested_root: Path) -> None:
 
 
 @pytest.mark.unit
+def test_list_projects_sets_series(tmp_path: Path) -> None:
+    """La vue Projets regroupe par collection et sous-collection : le résumé porte la série."""
+    d = _make_project(tmp_path, "maths/algebre/algebre")
+    with (d / "book.toml").open("a", encoding="utf-8") as f:
+        f.write(
+            '\n[library]\ncollection = "Algèbre"\nparent_collection = "Mathématiques"\n'
+            "collection_rank = 2\nvolume = 3\n"
+        )
+    _make_project(tmp_path, "seul")
+    by_slug = {p.slug: p for p in list_projects(tmp_path)}
+    algebre = by_slug["maths~algebre~algebre"]
+    assert (algebre.collection, algebre.parent_collection, algebre.collection_rank, algebre.volume) == (
+        "Algèbre",
+        "Mathématiques",
+        2,
+        3,
+    )
+    assert by_slug["seul"].collection is None and by_slug["seul"].parent_collection is None
+
+
+@pytest.mark.unit
 def test_list_projects_sorted_by_slug_case_insensitive(nested_root: Path) -> None:
     slugs = [p.slug for p in list_projects(nested_root)]
     assert slugs == sorted(slugs, key=str.lower)
