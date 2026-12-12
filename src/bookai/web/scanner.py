@@ -11,7 +11,7 @@ from bookai import gitops
 from bookai.config import BookaiConfig, load_book_toml
 from bookai.git import git_branch, git_has_commits, git_status_porcelain
 from bookai.series_layout import group_of, project_series
-from bookai.titles import resolve_title
+from bookai.titles import project_title
 from bookai.web.models import (
     CompileInfo,
     GitInfo,
@@ -148,7 +148,7 @@ def _build_summary(books_root: Path, project_dir: Path) -> ProjectSummary:
     return ProjectSummary(
         slug=slug_for(books_root, project_dir),
         group=_group_for(books_root, project_dir, cfg),
-        name=resolve_title(project_dir, cfg)[0],
+        name=project_title(project_dir, cfg),
         type=cfg.project.type,
         language=cfg.project.language,
         n_tex=n_tex,
@@ -209,7 +209,7 @@ def get_project_detail(books_root: Path, slug: str) -> ProjectDetail | None:
         slug=slug_for(books_root, project_dir),
         group=_group_for(books_root, project_dir, cfg),
         root=str(project_dir),
-        name=resolve_title(project_dir, cfg)[0],
+        name=project_title(project_dir, cfg),
         type=cfg.project.type,
         language=cfg.project.language,
         main=cfg.latex.main,

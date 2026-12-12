@@ -108,6 +108,14 @@ def resolve_title(project_dir: Path, cfg: BookaiConfig) -> tuple[str, str | None
     return cfg.project.name, cfg.project.subtitle
 
 
+def project_title(project_dir: Path, cfg: BookaiConfig) -> str:
+    """Nom affiché d'un projet : celui de sa série s'il compte plusieurs tomes (son .tex principal
+    est la page de titre du tome 1), sinon le titre du livre."""
+    if cfg.structure.mode == "multi-volume" and cfg.structure.volumes:
+        return series_name(cfg) or cfg.project.name
+    return resolve_title(project_dir, cfg)[0]
+
+
 _LINE_BREAK = re.compile(r"\\\\(?:\s*\[[^\]]*\])?")
 
 

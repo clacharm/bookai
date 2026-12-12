@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from bookai.web.scanner import list_projects, resolve_project_dir, slug_for
+from bookai.web.scanner import get_project_detail, list_projects, resolve_project_dir, slug_for
 from bookai.web.server import create_app
 from bookai.web.settings import WebSettings
 
@@ -93,6 +93,26 @@ def test_list_projects_sets_series(tmp_path: Path) -> None:
         3,
     )
     assert by_slug["seul"].collection is None and by_slug["seul"].parent_collection is None
+
+
+@pytest.mark.unit
+def test_multi_volume_project_is_named_after_its_series(tmp_path: Path) -> None:
+    """Un projet en plusieurs tomes porte le nom de sa collection, pas le titre de son tome 1."""
+    d = tmp_path / "oldies"
+    (d / "tome-1").mkdir(parents=True)
+    (d / "tome-2").mkdir()
+    (d / "book.toml").write_text(
+        '[project]\nname = "Oldies but goodies"\ntype = "collection"\nlanguage = "fr"\n'
+        '[structure]\nmode = "multi-volume"\n'
+        'volumes = [{dir = "tome-1", volume = 1}, {dir = "tome-2", volume = 2}]\n'
+        '[latex]\nmain = "tome-1/livre.tex"\n',
+        encoding="utf-8",
+    )
+    (d / "tome-1" / "livre.tex").write_text(r"\title{Le Mythe du mois-homme}", encoding="utf-8")
+    [summary] = list_projects(tmp_path)
+    assert summary.name == "Oldies but goodies"
+    detail = get_project_detail(tmp_path, "oldies")
+    assert detail is not None and detail.name == "Oldies but goodies"
 
 
 @pytest.mark.unit

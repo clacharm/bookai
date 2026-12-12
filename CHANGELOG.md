@@ -6,6 +6,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Projet en plusieurs tomes : la page du projet et la vue Projets affichent le nom de la
+  collection (« Oldies but goodies ») au lieu du titre du tome 1.
 - Mise à jour sur Linux : quand la dernière version publiée n'a pas encore de paquet pour la
   machine (rpm absent parce que construit plus tard), l'application propose la plus récente des
   versions plus neuves qui en a un, au lieu de déclarer l'installation impossible.
