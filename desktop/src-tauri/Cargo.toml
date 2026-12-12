@@ -1,6 +1,6 @@
 [package]
 name = "bookai-desktop"
-version = "1.6.6"
+version = "1.6.7"
 description = "bookai — plateforme locale d'écriture de livres LaTeX"
 authors = ["Cedric L"]
 edition = "2021"

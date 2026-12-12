@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.6.7] — 2026-12-12
+
 ### Corrigé
 
 - Compilation : biber reçoit un cache d'extraction privé et durable (`PAR_GLOBAL_TEMP`, dans
