@@ -71,6 +71,8 @@ FALLBACK_SPECS = """# Consignes de la {kind} « {name} »
 ## Figures, schémas et code
 
 ## Vocabulaire imposé
+
+## Couverture
 """
 
 
