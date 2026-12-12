@@ -139,6 +139,44 @@ def test_check_without_package_for_this_machine() -> None:
     assert status.reason
 
 
+class RoutedHttp(FakeHttp):
+    """Réponses différentes pour /releases/latest et pour la liste des releases."""
+
+    def __init__(self, latest: object, listing: object) -> None:
+        super().__init__(latest)
+        self.listing = listing
+
+    def get_json(self, url: str, headers: dict[str, str]) -> tuple[int, object]:
+        self.urls.append(url)
+        return 200, self.listing if "/releases?" in url else self.payload
+
+
+def test_check_falls_back_to_newest_release_with_package() -> None:
+    """Dernière version publiée sans rpm (paquets Linux pas encore construits) : la précédente en a un."""
+    latest = _release_json("v1.6.0", assets=["bookai_1.6.0_aarch64.dmg"])
+    listing = [
+        latest,
+        _release_json("v1.5.0"),  # rpm présent
+        _release_json("v1.4.0"),
+    ]
+    status = updater.check(CONFIG, http=RoutedHttp(latest, listing), kind="rpm", machine="x86_64")
+    assert status.newer is True
+    assert status.latest == "1.6.0"
+    assert status.can_install is True
+    assert status.install_version == "1.5.0"
+    assert status.asset == "bookai-1.5.0-1.x86_64.rpm"
+    assert "1.6.0" in (status.reason or "")
+
+
+def test_check_fallback_ignores_versions_not_newer_than_installed() -> None:
+    latest = _release_json("v1.6.0", assets=["bookai_1.6.0_aarch64.dmg"])
+    listing = [latest, _release_json("v1.4.2"), _release_json("v1.4.0")]  # 1.4.2 = version installée
+    status = updater.check(CONFIG, http=RoutedHttp(latest, listing), kind="rpm", machine="x86_64")
+    assert status.newer is True
+    assert status.can_install is False
+    assert status.install_version is None
+
+
 def test_check_no_release_yet() -> None:
     status = updater.check(CONFIG, http=FakeHttp({"message": "Not Found"}, status=404), kind="rpm", machine="x86_64")
     assert status.newer is False

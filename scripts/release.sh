@@ -93,3 +93,16 @@ fi
 gh release upload "$TAG" -R "$GITHUB_REPO" --clobber "${FILES[@]}"
 echo
 echo "Publié : https://github.com/$GITHUB_REPO/releases/tag/$TAG"
+
+# 6. paquets encore absents de la release : sans rpm, l'app installée sur la Fedora ne voit pas la
+#    mise à jour (elle se rabat sur la dernière version qui en a un, depuis la 1.6.9)
+ASSETS="$(gh release view "$TAG" -R "$GITHUB_REPO" --json assets -q '.assets[].name')"
+for want in ".rpm" ".deb" ".AppImage" ".dmg"; do
+    if ! grep -q -- "${want}\$" <<<"$ASSETS"; then
+        echo "ATTENTION : aucun paquet ${want} dans $TAG." >&2
+        case "$want" in
+            .dmg) echo "  → lancer scripts/release.sh sur le Mac" >&2 ;;
+            *) echo "  → workflow « Paquets Linux » (GitHub Actions), ou scripts/release.sh sur la Fedora" >&2 ;;
+        esac
+    fi
+done

@@ -75,6 +75,9 @@ class UpdateStatus:
     notes: str = ""
     html_url: str | None = None
     error: str | None = None
+    # Version réellement installable : celle de ``latest``, ou une version intermédiaire plus
+    # récente que l'installée quand la dernière n'a pas encore de paquet pour cette machine.
+    install_version: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -324,13 +327,43 @@ def check(
         status.reason = _REASONS[kind]
         return status
     asset = pick_asset(release, kind, machine)
+    install_release = release
     if asset is None:
-        status.reason = f"pas de paquet {kind} pour {machine} dans la version {release.version}"
-        return status
+        # Paquets d'un système encore absents de la dernière version (construits plus tard,
+        # ou à part) : la plus récente des versions plus neuves que l'installée qui en a un.
+        found = _newest_with_asset(http, config, kind, machine)
+        if found is None:
+            status.reason = f"pas de paquet {kind} pour {machine} dans la version {release.version}"
+            return status
+        install_release, asset = found
+        status.reason = (
+            f"la version {release.version} n'a pas encore de paquet {kind} ; "
+            f"la version {install_release.version} est installable"
+        )
     status.asset = asset.name
     status.asset_url = asset.url
+    status.install_version = install_release.version
     status.can_install = True
     return status
+
+
+def _newest_with_asset(http: Http, config: UpdaterConfig, kind: str, machine: str) -> tuple[Release, Asset] | None:
+    """Release publiée la plus récente, plus neuve que la version installée, avec un paquet pour ce système."""
+    try:
+        code, data = http.get_json(f"{API}/repos/{config.repo}/releases?per_page=30", _headers())
+    except OSError:
+        return None
+    if code != 200 or not isinstance(data, list):
+        return None
+    releases = [r for r in (release_from_json(d) for d in data) if r is not None]
+    releases.sort(key=lambda r: parse_version(r.version), reverse=True)
+    for release in releases:
+        if not is_newer(release.version, config.current_version):
+            break
+        asset = pick_asset(release, kind, machine)
+        if asset is not None:
+            return release, asset
+    return None
 
 
 def cache_dir(app_name: str) -> Path:

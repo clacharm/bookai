@@ -42,4 +42,9 @@ def install_update() -> dict[str, Any]:
         )
     except updater.UpdateError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return {"version": status.latest, "package": plan.package, "restarting": plan.restarting, "message": plan.message}
+    return {
+        "version": status.install_version or status.latest,
+        "package": plan.package,
+        "restarting": plan.restarting,
+        "message": plan.message,
+    }

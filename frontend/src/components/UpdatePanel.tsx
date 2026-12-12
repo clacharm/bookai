@@ -64,21 +64,26 @@ export function UpdatePanel() {
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-slate-700">{status.notes}</pre>
           )}
           {status.can_install ? (
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                disabled={install.isPending || install.isSuccess}
-                onClick={() => install.mutate()}
-                className="px-4 py-2 rounded bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 disabled:bg-slate-300"
-              >
-                {install.isPending ? 'Téléchargement et installation…' : `Installer la version ${status.latest}`}
-              </button>
-              <span className="text-xs text-slate-500">
-                {status.kind === 'rpm' || status.kind === 'deb'
-                  ? 'Le mot de passe administrateur sera demandé, puis bookai redémarrera.'
-                  : 'bookai se fermera, sera remplacé puis redémarrera.'}
-              </span>
-            </div>
+            <>
+              {status.reason && <p className="text-sm text-slate-600">{status.reason}.</p>}
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={install.isPending || install.isSuccess}
+                  onClick={() => install.mutate()}
+                  className="px-4 py-2 rounded bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 disabled:bg-slate-300"
+                >
+                  {install.isPending
+                    ? 'Téléchargement et installation…'
+                    : `Installer la version ${status.install_version ?? status.latest}`}
+                </button>
+                <span className="text-xs text-slate-500">
+                  {status.kind === 'rpm' || status.kind === 'deb'
+                    ? 'Le mot de passe administrateur sera demandé, puis bookai redémarrera.'
+                    : 'bookai se fermera, sera remplacé puis redémarrera.'}
+                </span>
+              </div>
+            </>
           ) : (
             <p className="text-sm text-slate-600">Installation automatique impossible : {status.reason}.</p>
           )}

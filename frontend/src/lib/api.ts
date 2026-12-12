@@ -1652,6 +1652,8 @@ export interface UpdateStatus {
   notes: string;
   html_url: string | null;
   error: string | null;
+  /** Version installable : la dernière, ou une plus ancienne si la dernière n'a pas de paquet ici. */
+  install_version?: string | null;
 }
 export interface UpdateInstallResult {
   version: string;
