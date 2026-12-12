@@ -29,3 +29,22 @@ def test_extend_path_makes_a_user_local_tool_visible(tmp_path: Path, monkeypatch
     assert shutil.which("gh") in (None, "/usr/bin/gh")
     extend_path((str(local),))
     assert shutil.which("gh") in (str(tool), "/usr/bin/gh")
+
+
+def test_biber_cache_is_set_to_a_private_persistent_dir(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from bookai.env import ensure_biber_cache
+
+    monkeypatch.delenv("PAR_GLOBAL_TEMP", raising=False)
+    target = ensure_biber_cache(tmp_path / "caches")
+    assert target == tmp_path / "caches" / "bookai" / "biber"
+    assert target.is_dir()
+    assert os.environ["PAR_GLOBAL_TEMP"] == str(target)
+
+
+def test_biber_cache_keeps_a_value_set_by_the_user(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from bookai.env import ensure_biber_cache
+
+    monkeypatch.setenv("PAR_GLOBAL_TEMP", "/ailleurs")
+    assert ensure_biber_cache(tmp_path / "caches") == Path("/ailleurs")
+    assert os.environ["PAR_GLOBAL_TEMP"] == "/ailleurs"
+    assert not (tmp_path / "caches").exists()

@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Corrigé
+
+- Compilation : biber reçoit un cache d'extraction privé et durable (`PAR_GLOBAL_TEMP`, dans
+  `~/Library/Caches/bookai/biber` ou `~/.cache/bookai/biber`) au lieu du cache partagé de `$TMPDIR`,
+  que macOS purge en partie et que plusieurs compilations simultanées se disputent ; biber y sortait
+  en erreur sans message (« Error return from 'biber' »). Une valeur déjà définie est respectée.
+
 ## [1.6.6] — 2026-12-11
 
 ### Corrigé

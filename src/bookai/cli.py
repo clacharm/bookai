@@ -24,6 +24,7 @@ from bookai.commands.socle_cmd import socle_app
 from bookai.commands.status_cmd import status
 from bookai.commands.sync_config_cmd import sync_config
 from bookai.commands.translate_cmd import translate_app
+from bookai.env import ensure_biber_cache
 
 app = typer.Typer(
     name="bookai",
@@ -44,6 +45,8 @@ def main(
     if debug:
         level = logging.DEBUG
     logging.basicConfig(level=level, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    # Avant toute compilation, serveur compris : biber plante sur le cache partagé de $TMPDIR.
+    ensure_biber_cache()
 
 
 app.command()(init)
