@@ -11,8 +11,11 @@ Niveaux : collection mère, puis collection ou sous-collection ; à nom égal, l
 proche du livre l'emporte (le plus particulier précise le plus général). bookai ne charge
 rien : le ``\\usepackage`` reste écrit dans le ``.tex`` du livre.
 
-Un fichier propre au livre qui porte le nom d'un style de collection n'est jamais remplacé :
-il est signalé (``bookai series check``).
+Palette : une collection qui a ``styles/livre-couleur.sty`` donne la même palette à tous ses
+tomes. Un fichier du livre identique, octet pour octet, au style de la collection est remplacé
+par le lien (rien n'est perdu) ; à la création d'un tome, la palette copiée par le gabarit l'est
+aussi. Un fichier propre au livre qui diffère n'est jamais remplacé : il est signalé
+(``bookai series check``).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ STYLES = "styles"
 OK = "ok"
 ABSENT = "absent"  # aucun fichier de ce nom : lien à poser
 STALE = "périmé"  # lien cassé ou vers un autre styles/ de collection : à refaire
+SAME = "identique"  # copie identique au style de la collection : remplacée par le lien
 LOCAL = "local"  # fichier (ou lien valide hors des styles de collection) propre au livre : on n'y touche pas
 
 
@@ -86,7 +90,9 @@ def _relative(target: Path, directory: Path) -> str:
 
 def _state(link: Path, style: Path, style_dirs: set[Path]) -> str:
     if not link.is_symlink():
-        return LOCAL if link.exists() else ABSENT
+        if not link.exists():
+            return ABSENT
+        return SAME if link.is_file() and link.read_bytes() == style.read_bytes() else LOCAL
     target = Path(os.path.normpath(link.parent / os.readlink(link)))
     if target == Path(os.path.normpath(style)):
         return OK if link.exists() else STALE
@@ -129,33 +135,37 @@ def inspect(root: Path, project_dir: Path) -> list[StyleLink]:
     return [StyleLink(d, s, _state(d / s.path.name, s.path, style_dirs)) for d in dirs for s in styles]
 
 
-def ensure_links(root: Path, project_dir: Path) -> list[str]:
-    """Pose les liens absents, refait les périmés, retire les orphelins ; renvoie leurs chemins relatifs.
+def ensure_links(root: Path, project_dir: Path, *, fresh: frozenset[Path] = frozenset()) -> list[str]:
+    """Pose les liens absents, refait les périmés, remplace les copies identiques, retire les orphelins.
 
-    Un fichier propre au livre (état ``local``) n'est jamais touché.
+    Renvoie les chemins changés, relatifs au projet. Un fichier propre au livre (état ``local``)
+    n'est touché que dans un dossier de ``fresh`` : un tome qui vient d'être créé, dont les
+    fichiers viennent du gabarit (palette par défaut).
     """
     project_dir = project_dir.resolve()
+    fresh = frozenset(p.resolve() for p in fresh)
     changed: list[str] = []
     for link in orphan_links(root, project_dir):
         link.unlink()
         changed.append(link.relative_to(project_dir).as_posix())
     for item in inspect(root, project_dir):
-        if item.state not in (ABSENT, STALE):
+        replace_local = item.state == LOCAL and item.directory in fresh and not item.link.is_dir()
+        if item.state not in (ABSENT, STALE, SAME) and not replace_local:
             continue
         link = item.link
-        if link.is_symlink():
+        if link.is_symlink() or link.is_file():
             link.unlink()
         link.symlink_to(_relative(item.style.path, link.parent))
         changed.append(link.relative_to(project_dir).as_posix())
     return changed
 
 
-def ensure_links_quietly(project_dir: Path) -> list[str]:
+def ensure_links_quietly(project_dir: Path, *, fresh: frozenset[Path] = frozenset()) -> list[str]:
     """``ensure_links`` depuis la racine des livres trouvée au-dessus du projet ; [] hors d'une racine."""
     from bookai.consignes import _books_root
 
     with contextlib.suppress(BookaiError, OSError):
-        return ensure_links(_books_root(project_dir.resolve()), project_dir)
+        return ensure_links(_books_root(project_dir.resolve()), project_dir, fresh=fresh)
     return []
 
 
@@ -201,6 +211,9 @@ def check(root: Path) -> list[StyleIssue]:
             where = item.link.relative_to(root).as_posix()
             if item.state == LOCAL:
                 msg = f"{where} : fichier propre au livre, masque le style de la collection {item.style.collection}"
+            elif item.state == SAME:
+                msg = f"{where} : copie identique au style de la collection, à remplacer par le lien"
+                msg += " (bookai consignes --maj)"
             else:
                 what = "lien manquant" if item.state == ABSENT else "lien cassé ou périmé"
                 msg = f"{where} : {what} vers styles/{item.style.path.name} (bookai consignes --maj)"

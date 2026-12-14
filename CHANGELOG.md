@@ -14,6 +14,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
   signale les liens manquants ou cassés et les fichiers locaux qui masquent un style ;
   `AGENTS.md` liste les styles hérités. À nom égal, la sous-collection l'emporte sur la
   collection mère.
+- Palette de collection : `<collection>/styles/livre-couleur.sty` donne la même palette à tous
+  les tomes. Une copie identique dans un tome est remplacée par le lien, un nouveau tome reçoit
+  le lien au lieu de la palette du gabarit ; une palette propre à un tome reste et est signalée.
 
 ## [1.6.9] — 2026-12-12
 

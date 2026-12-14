@@ -641,8 +641,14 @@ du plus général au plus particulier ; on ne recopie rien plus bas :
   style retiré supprimés).
 - Collection mère et sous-collection peuvent avoir chacune leur `styles/` ; à nom égal, le
   fichier de la plus proche l'emporte.
-- Un fichier propre au livre qui porte le nom d'un style de collection n'est jamais remplacé :
-  `bookai series check` le signale, avec les liens manquants ou cassés.
+- **Palette de collection** : `styles/livre-couleur.sty` donne la même palette à tous les
+  tomes. Une copie identique, octet pour octet, est remplacée par le lien
+  (`bookai consignes --maj`) ; un nouveau tome reçoit le lien à la place de la palette du
+  gabarit. Pour passer une série à une palette commune : déplacer l'une des copies dans
+  `styles/`, puis `bookai consignes --maj`.
+- Un fichier propre au livre qui diffère du style de collection n'est jamais remplacé :
+  `bookai series check` le signale, avec les liens manquants ou cassés et les copies
+  identiques à remplacer.
 - bookai ne charge rien : le `\usepackage` reste écrit dans le `.tex`, après `livre-commun`.
   La section générée de `AGENTS.md` liste les styles hérités.
 

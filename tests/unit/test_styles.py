@@ -157,3 +157,46 @@ def test_socle_whitelists_and_commits_collection_styles(root: Path, maths: Path)
     committed = set(_git(root, "show", "--name-only", "--format=", "HEAD").splitlines())
     assert {"maths/styles/maths.sty", "maths/algebre/styles/notations.sty"} <= committed
     assert not any(p.startswith("maths/algebre/algebre/") for p in committed)
+
+
+# --- palette de collection ------------------------------------------------------------------
+
+
+@pytest.fixture
+def palette(root: Path, langages: Path) -> Path:
+    """langages/styles/livre-couleur.sty : la palette de la collection."""
+    p = root / "les_langages_informatiques" / "styles" / "livre-couleur.sty"
+    p.write_text("% palette de la collection\n", encoding="utf-8")
+    return p
+
+
+@pytest.mark.unit
+def test_an_identical_copy_is_replaced_by_the_link(root: Path, langages: Path, palette: Path) -> None:
+    (langages / "livre-couleur.sty").write_bytes(palette.read_bytes())
+    assert any("copie identique" in i.message for i in styles.check(root))
+    assert "livre-couleur.sty" in styles.ensure_links(root, langages)
+    assert os.readlink(langages / "livre-couleur.sty") == "../styles/livre-couleur.sty"
+
+
+@pytest.mark.unit
+def test_a_different_palette_stays_and_is_reported(root: Path, langages: Path, palette: Path) -> None:
+    own = (langages / "livre-couleur.sty").read_text(encoding="utf-8")  # copie du gabarit
+    assert "livre-couleur.sty" not in styles.ensure_links(root, langages)
+    assert (langages / "livre-couleur.sty").read_text(encoding="utf-8") == own
+    assert any("fichier propre au livre" in i.message and "livre-couleur" in i.message for i in styles.check(root))
+
+
+@pytest.mark.unit
+def test_a_new_tome_takes_the_collection_palette(root: Path, langages: Path, palette: Path) -> None:
+    erlang = series_bootstrap.add_volume(root, "Les langages informatiques", title="Erlang", git=False)
+    assert os.readlink(erlang / "livre-couleur.sty") == "../styles/livre-couleur.sty"
+    assert not (langages / "livre-couleur.sty").is_symlink()  # le tome existant garde la sienne
+
+
+@pytest.mark.unit
+def test_adding_a_tome_to_a_multi_volume_repo_keeps_other_palettes(root: Path, maths: Path) -> None:
+    (root / "maths" / "styles" / "livre-couleur.sty").write_text("% palette mathématiques\n", encoding="utf-8")
+    (maths / "tome-1" / "livre-couleur.sty").write_text("% palette propre au tome 1\n", encoding="utf-8")
+    tome3 = series_bootstrap.add_volume(root, "Algèbre", title="Anneaux", git=False)
+    assert os.readlink(tome3 / "livre-couleur.sty") == "../../../styles/livre-couleur.sty"  # collection mère
+    assert (maths / "tome-1" / "livre-couleur.sty").read_text(encoding="utf-8") == "% palette propre au tome 1\n"

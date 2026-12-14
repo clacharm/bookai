@@ -120,7 +120,7 @@ def _new_book(
     target.mkdir(parents=True)
     generate_livre_standard(target, {"name": title, "git_init": False})
     _set_library(target / "book.toml", series, rank, series_dir, parent)
-    ensure_links_quietly(target)
+    ensure_links_quietly(target, fresh=frozenset({target}))  # palette du gabarit → celle de la collection
     _agent_files(target)
     if git:
         _git_init(target, f"Création de « {title} », {series} – tome {rank} (bookai)")
@@ -230,7 +230,7 @@ def _new_multi_volume(
 
     (repo / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
     (repo / "README.md").write_text(f"# {series}\n\nSérie de {len(dirs)} tomes créée via bookai.\n", encoding="utf-8")
-    ensure_links_quietly(repo)
+    ensure_links_quietly(repo, fresh=frozenset(repo / d for d in dirs))
     _agent_files(repo)
     if git:
         _git_init(repo, f"Création de la série « {series} », {len(dirs)} tomes (bookai)")
@@ -290,6 +290,6 @@ def _add_tome(repo: Path, rank: int, title: str | None) -> Path:
     entry.update({"dir": directory, "volume": rank})
     doc["structure"]["volumes"].append(entry)
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
-    ensure_links_quietly(repo)  # liens vers les styles de la collection dans le nouveau tome
+    ensure_links_quietly(repo, fresh=frozenset({target}))  # styles de la collection dans le nouveau tome seul
     _agent_files(repo)  # la liste des tomes figure dans AGENTS.md
     return target
