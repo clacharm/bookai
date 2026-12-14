@@ -287,14 +287,19 @@ def relink(project_dir: Path, links: list[tuple[str, str]]) -> list[str]:
     return changed
 
 
+def _is_style_link(path: Path) -> bool:
+    return path.is_symlink() and "/styles/" in os.readlink(path).replace(os.sep, "/")
+
+
 def _commit_links(project_dir: Path, paths: list[str], folder: str) -> str:
     """Commite les seuls liens recalculés (les autres modifications restent en l'état)."""
     if not paths or not gitops.is_repo(project_dir):
         return ""
     tracked = gitops._git(project_dir, "ls-files", "--", *paths).stdout.split()  # noqa: SLF001
+    tracked += [p for p in paths if p not in tracked and _is_style_link(project_dir / p)]  # nouveaux liens de style
     if not tracked:
         return ""
-    gitops._git(project_dir, "add", "--", *tracked)  # noqa: SLF001
+    gitops._git(project_dir, "add", "-A", "--", *tracked)  # noqa: SLF001
     message = f"chore(series) : liens relatifs recalculés (rangement dans {folder}/)"
     gitops._git(project_dir, "commit", "-q", "-m", message, "--", *tracked)  # noqa: SLF001
     return gitops._git(project_dir, "rev-parse", "--short", "HEAD").stdout.strip()  # noqa: SLF001
@@ -336,6 +341,9 @@ def move_project(
         mark(target.parent.parent, parent)
     source.rename(target)
     changed = relink(target, links)
+    from bookai.styles import ensure_links_quietly
+
+    changed += [p for p in ensure_links_quietly(target) if p not in changed]  # styles de la nouvelle collection
     note = f"déplacé vers {target.parent.name}/{target.name}"
     if changed:
         note += f", {len(changed)} lien(s) recalculé(s)"

@@ -275,6 +275,9 @@ def check_series(root: Path) -> list[SeriesIssue]:
     from bookai.series_layout import misplaced
 
     issues.extend(SeriesIssue(i.level, i.series, i.message) for i in misplaced(root))
+    from bookai.styles import check as check_styles
+
+    issues.extend(SeriesIssue(i.level, i.series, i.message) for i in check_styles(root))
     return issues
 
 

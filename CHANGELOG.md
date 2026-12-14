@@ -4,6 +4,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- Styles en cascade : une collection range ses fichiers LaTeX communs dans
+  `<collection>/styles/`, versionné par le socle comme `specs/`. Chaque livre reçoit un lien
+  relatif par fichier à côté de son document principal (chaque tome d'un projet multi-volume).
+  `series new`, `series ajouter` et `series ranger` posent les liens ; `consignes --maj`
+  les tient à jour pour tous les livres (et les commite avec `--commit`) ; `series check`
+  signale les liens manquants ou cassés et les fichiers locaux qui masquent un style ;
+  `AGENTS.md` liste les styles hérités. À nom égal, la sous-collection l'emporte sur la
+  collection mère.
+
 ## [1.6.9] — 2026-12-12
 
 ### Corrigé

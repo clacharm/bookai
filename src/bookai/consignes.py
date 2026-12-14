@@ -130,10 +130,12 @@ def agent_section(root: Path, project_dir: Path) -> str | None:
     lvls = levels(root, project_dir)
     cfg = load_book_toml(project_dir / "book.toml")
     resume = _resume_files(project_dir, cfg)
+    style_lines = _style_lines(root, project_dir, cfg)
     if not any(lv.kind in ("collection", "sous-collection") and lv.files for lv in lvls):
-        if not resume:
+        if not resume and not style_lines:
             return None
-        return "\n".join([AGENT_BEGIN, *_resume_lines(resume), AGENT_END]) + "\n"
+        body = [*style_lines, *([""] if style_lines and resume else []), *(_resume_lines(resume) if resume else [])]
+        return "\n".join([AGENT_BEGIN, *body, AGENT_END]) + "\n"
     lines = [AGENT_BEGIN, "## Consignes héritées", ""]
     lines += ["Avant d'écrire, lire ces consignes dans l'ordre : chaque niveau s'ajoute aux précédents et le"]
     lines += ["plus particulier précise le plus général. `bookai consignes --contenu` les assemble.", ""]
@@ -145,10 +147,29 @@ def agent_section(root: Path, project_dir: Path) -> str | None:
     lines.append("- **Livre** : `specs/`")
     if cfg.structure.mode == "multi-volume" and cfg.structure.volume_dirs:
         lines.append("- **Tome** : `<dossier du tome>/specs/` (" + ", ".join(cfg.structure.volume_dirs) + ")")
+    if style_lines:
+        lines += ["", *style_lines]
     if resume:
         lines += ["", *_resume_lines(resume)]
     lines.append(AGENT_END)
     return "\n".join(lines) + "\n"
+
+
+def _style_lines(root: Path, project_dir: Path, cfg: BookaiConfig) -> list[str]:
+    """Styles LaTeX hérités des collections (liens posés par bookai, specification_series.md § 14)."""
+    from bookai.styles import collection_styles
+
+    found = collection_styles(root, project_dir, cfg)
+    if not found:
+        return []
+    where = "dans chaque dossier de tome" if cfg.structure.mode == "multi-volume" else "à la racine du livre"
+    lines = ["## Styles hérités", ""]
+    lines += [f"Fichiers LaTeX communs de la collection, liés {where} (`bookai consignes --maj` pose les liens) :"]
+    lines += [""]
+    lines += [f"- `{s.path.name}` → `{_rel(s.path, project_dir)}` ({s.level} {s.collection})" for s in found]
+    lines += ["", "Les modifier dans le `styles/` de la collection (versionné par le socle), jamais par le lien."]
+    lines += ["Un `.sty` de collection se charge après `livre-commun.sty`."]
+    return lines
 
 
 RESUME_FILES = ("suivi-redaction.md", "journal-sessions.md")

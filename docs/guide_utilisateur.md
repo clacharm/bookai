@@ -628,6 +628,24 @@ du plus général au plus particulier ; on ne recopie rien plus bas :
 - Page **Specs** d'un livre : encart « Consignes en cascade » (collection, sous-collection,
   tomes).
 
+**Styles en cascade.** Les fichiers LaTeX communs d'une collection (`.sty`, `.cls`, `.tex`,
+`.bib`) se rangent dans `<collection>/styles/`, à côté de `specs/` :
+
+- `styles/` est versionné par le **socle**, comme `specs/` (même bloc généré du `.gitignore`).
+- Chaque livre de la collection reçoit un lien symbolique relatif par fichier, à côté de son
+  document principal : à la racine d'un projet séparé, dans chaque dossier de tome d'un projet
+  multi-volume. Les liens sont versionnés dans le dépôt du livre, comme `livre-commun.sty`.
+- Les liens sont posés par `bookai series new` et `bookai series ajouter`, recalculés et
+  complétés par `bookai series ranger`, et tenus à jour pour tous les livres par
+  `bookai consignes --maj [--commit]` (liens absents posés, liens cassés refaits, liens vers un
+  style retiré supprimés).
+- Collection mère et sous-collection peuvent avoir chacune leur `styles/` ; à nom égal, le
+  fichier de la plus proche l'emporte.
+- Un fichier propre au livre qui porte le nom d'un style de collection n'est jamais remplacé :
+  `bookai series check` le signale, avec les liens manquants ou cassés.
+- bookai ne charge rien : le `\usepackage` reste écrit dans le `.tex`, après `livre-commun`.
+  La section générée de `AGENTS.md` liste les styles hérités.
+
 **Sous-collections.** Une grande collection (« Mathématiques », 40 tomes et plus) se
 découpe en sous-collections, chacune une série ordinaire qui déclare sa collection mère :
 

@@ -489,21 +489,27 @@ def publish_inventory(books_root: Path, message: str) -> gitops.GitResult | None
 
 # --- Consignes des collections (specification_series.md § 13) -------------------
 
-WHITELIST_BEGIN = "# >>> bookai : specs/ des dossiers de collection (généré, ne pas modifier)"
+WHITELIST_BEGIN = "# >>> bookai : specs/ et styles/ des dossiers de collection (généré, ne pas modifier)"
+WHITELIST_BEGIN_OLD = "# >>> bookai : specs/ des dossiers de collection (généré, ne pas modifier)"
+COLLECTION_DIRS = ("specs", "styles")
 WHITELIST_END = "# <<< bookai"
 
 
 def collection_folders(books_root: Path) -> list[str]:
-    """Dossiers de collection (marqués) qui ont un ``specs/``, relatifs à la racine, triés."""
+    """Dossiers de collection (marqués) qui ont un ``specs/`` ou un ``styles/``, relatifs à la racine, triés."""
     from bookai import series_layout
 
     root = books_root.resolve()
-    found = [d for d in _dirs_below(root, MAX_DEPTH) if (d / series_layout.MARKER).is_file() and (d / "specs").is_dir()]
+    found = [
+        d
+        for d in _dirs_below(root, MAX_DEPTH)
+        if (d / series_layout.MARKER).is_file() and any((d / sub).is_dir() for sub in COLLECTION_DIRS)
+    ]
     return sorted(_rel(root, d) for d in found)
 
 
 def collection_whitelist(books_root: Path) -> list[str]:
-    """Lignes du .gitignore du socle : chaque ``<collection>/specs/`` et son marqueur, rien d'autre.
+    """Lignes du .gitignore du socle : ``<collection>/specs/``, ``<collection>/styles/`` et le marqueur.
 
     Chaque dossier parent est réinclus puis son contenu réexclu (``!/a/`` puis ``/a/*``) : les
     dépôts des livres qu'il contient restent hors du socle.
@@ -518,7 +524,7 @@ def collection_whitelist(books_root: Path) -> list[str]:
             lines += [f"!/{prefix}/", f"/{prefix}/*"]
             if (books_root / prefix / series_layout.MARKER).is_file():
                 lines.append(f"!/{prefix}/{series_layout.MARKER}")
-        lines.append(f"!/{rel}/specs/")
+        lines += [f"!/{rel}/{sub}/" for sub in COLLECTION_DIRS if (books_root / rel / sub).is_dir()]
     return list(dict.fromkeys(lines))
 
 
@@ -528,7 +534,10 @@ def write_collection_whitelist(books_root: Path) -> bool:
     current = target.read_text(encoding="utf-8") if target.is_file() else ""
     lines = collection_whitelist(books_root)
     block = "\n".join([WHITELIST_BEGIN, *lines, WHITELIST_END]) + "\n" if lines else ""
-    start, end = current.find(WHITELIST_BEGIN), current.find(WHITELIST_END)
+    start = current.find(WHITELIST_BEGIN)
+    if start == -1:
+        start = current.find(WHITELIST_BEGIN_OLD)  # bloc écrit par bookai ≤ 1.6.9
+    end = current.find(WHITELIST_END, max(start, 0))
     if start != -1 and end != -1:
         new = current[:start] + block + current[end + len(WHITELIST_END) :].lstrip("\n")
     else:
@@ -540,7 +549,7 @@ def write_collection_whitelist(books_root: Path) -> bool:
 
 
 def publish_collection_specs(books_root: Path, message: str) -> gitops.GitResult | None:
-    """Liste blanche à jour, puis commit (et push) du .gitignore, des ``specs/`` et marqueurs de collection.
+    """Liste blanche à jour, puis commit (et push) du .gitignore, des ``specs/``, ``styles/`` et marqueurs.
 
     ``None`` : pas de socle ou rien à commiter. Seuls ces chemins sont commités.
     """
@@ -551,7 +560,11 @@ def publish_collection_specs(books_root: Path, message: str) -> gitops.GitResult
     try:
         write_collection_whitelist(books_root)
         folders = collection_folders(books_root)
-        paths = [".gitignore", *(f"{f}/specs" for f in folders), *(f"{f}/{series_layout.MARKER}" for f in folders)]
+        paths = [
+            ".gitignore",
+            *(f"{f}/{sub}" for f in folders for sub in COLLECTION_DIRS),
+            *(f"{f}/{series_layout.MARKER}" for f in folders),
+        ]
         for f in folders:  # collection mère sans specs propres : son marqueur suit aussi
             parent = f.rsplit("/", 1)[0] if "/" in f else None
             if parent and (books_root / parent / series_layout.MARKER).is_file():
