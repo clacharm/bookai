@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.7.0] — 2026-12-14
+
 ### Ajouté
 
 - Styles en cascade : une collection range ses fichiers LaTeX communs dans
