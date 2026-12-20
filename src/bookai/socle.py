@@ -464,25 +464,43 @@ def pull_socle(books_root: Path) -> gitops.GitResult | None:
     return gitops.pull(books_root)
 
 
-def publish_inventory(books_root: Path, message: str) -> gitops.GitResult | None:
-    """Réécrit ``projets.tsv`` et, s'il a changé, le commite et le pousse (si branche suivie).
+def _push_own_commit(books_root: Path, what: str, sha: str, ahead_before: int, push: bool) -> gitops.GitResult:
+    """Pousse le commit ``sha`` que bookai vient de faire dans le socle, et lui seul.
+
+    Le socle est partagé entre plusieurs sessions : s'il portait déjà des commits non poussés
+    (``ahead_before``), un push les emporterait avec le nôtre ; on s'abstient et on le dit.
+    """
+    if not push:
+        return gitops.GitResult(True, f"{what} ({sha}), non poussé (local)")
+    if not gitops.status(books_root).upstream:
+        return gitops.GitResult(True, f"{what} ({sha}) ; socle sans branche suivie, non poussé")
+    if ahead_before:
+        return gitops.GitResult(
+            True, f"{what} ({sha}) ; le socle avait déjà {ahead_before} commit(s) non poussé(s) : non poussé"
+        )
+    pushed = gitops.push(books_root)
+    if pushed.success:
+        return gitops.GitResult(True, f"{what} ({sha}) et poussé")
+    return gitops.GitResult(False, f"{what} ({sha}), push échoué : {pushed.output}")
+
+
+def publish_inventory(books_root: Path, message: str, *, push: bool = True) -> gitops.GitResult | None:
+    """Réécrit ``projets.tsv`` et, s'il a changé, le commite seul et le pousse (si branche suivie).
 
     ``None`` : pas de socle, ou inventaire déjà commité à l'identique. C'est ce qui
     fait connaître un nouveau projet (ou son nouveau distant) aux autres machines.
+    ``push=False`` : commit local seulement. Jamais de push si le socle portait déjà des
+    commits non poussés (ceux d'une autre session).
     """
     if not is_socle(books_root):
         return None
     try:
         write_inventory(books_root)
-        if INVENTORY_FILE not in {f.path for f in gitops.status(books_root).files}:
+        st = gitops.status(books_root)
+        if INVENTORY_FILE not in {f.path for f in st.files}:
             return None
         sha = gitops.commit(books_root, message, [INVENTORY_FILE])
-        if not gitops.status(books_root).upstream:
-            return gitops.GitResult(True, f"inventaire commité ({sha}) ; socle sans branche suivie, non poussé")
-        pushed = gitops.push(books_root)
-        if pushed.success:
-            return gitops.GitResult(True, f"inventaire commité ({sha}) et poussé")
-        return gitops.GitResult(False, f"inventaire commité ({sha}), push échoué : {pushed.output}")
+        return _push_own_commit(books_root, "inventaire commité", sha, st.ahead, push)
     except gitops.GitOpsError as exc:
         return gitops.GitResult(False, f"inventaire : {exc}")
 
@@ -508,16 +526,17 @@ def collection_folders(books_root: Path) -> list[str]:
     return sorted(_rel(root, d) for d in found)
 
 
-def collection_whitelist(books_root: Path) -> list[str]:
+def collection_whitelist(books_root: Path, folders: list[str] | None = None) -> list[str]:
     """Lignes du .gitignore du socle : ``<collection>/specs/``, ``<collection>/styles/`` et le marqueur.
 
     Chaque dossier parent est réinclus puis son contenu réexclu (``!/a/`` puis ``/a/*``) : les
-    dépôts des livres qu'il contient restent hors du socle.
+    dépôts des livres qu'il contient restent hors du socle. ``folders`` : limiter aux dossiers de
+    collection donnés (défaut : tous ceux du disque).
     """
     from bookai import series_layout
 
     lines: list[str] = []
-    for rel in collection_folders(books_root):
+    for rel in collection_folders(books_root) if folders is None else folders:
         parts = rel.split("/")
         for i in range(1, len(parts) + 1):
             prefix = "/".join(parts[:i])
@@ -528,30 +547,86 @@ def collection_whitelist(books_root: Path) -> list[str]:
     return list(dict.fromkeys(lines))
 
 
+def _with_whitelist(text: str, lines: list[str]) -> str:
+    """``text`` (un .gitignore) avec son bloc généré remplacé par ``lines`` ; le reste intact."""
+    block = "\n".join([WHITELIST_BEGIN, *lines, WHITELIST_END]) + "\n" if lines else ""
+    start = text.find(WHITELIST_BEGIN)
+    if start == -1:
+        start = text.find(WHITELIST_BEGIN_OLD)  # bloc écrit par bookai ≤ 1.6.9
+    end = text.find(WHITELIST_END, max(start, 0))
+    if start != -1 and end != -1:
+        return text[:start] + block + text[end + len(WHITELIST_END) :].lstrip("\n")
+    return text + ("\n" if text and not text.endswith("\n") else "") + block
+
+
 def write_collection_whitelist(books_root: Path) -> bool:
     """Réécrit le bloc généré du .gitignore du socle s'il a changé. True si écrit."""
     target = books_root / ".gitignore"
     current = target.read_text(encoding="utf-8") if target.is_file() else ""
-    lines = collection_whitelist(books_root)
-    block = "\n".join([WHITELIST_BEGIN, *lines, WHITELIST_END]) + "\n" if lines else ""
-    start = current.find(WHITELIST_BEGIN)
-    if start == -1:
-        start = current.find(WHITELIST_BEGIN_OLD)  # bloc écrit par bookai ≤ 1.6.9
-    end = current.find(WHITELIST_END, max(start, 0))
-    if start != -1 and end != -1:
-        new = current[:start] + block + current[end + len(WHITELIST_END) :].lstrip("\n")
-    else:
-        new = current + ("\n" if current and not current.endswith("\n") else "") + block
+    new = _with_whitelist(current, collection_whitelist(books_root))
     if new == current:
         return False
     target.write_text(new, encoding="utf-8")
     return True
 
 
-def publish_collection_specs(books_root: Path, message: str) -> gitops.GitResult | None:
-    """Liste blanche à jour, puis commit (et push) du .gitignore, des ``specs/``, ``styles/`` et marqueurs.
+def _tracked_collection_folders(books_root: Path, folders: list[str]) -> list[str]:
+    """Ceux des ``folders`` dont le marqueur est déjà dans HEAD (collections déjà publiées)."""
+    from bookai import series_layout
 
-    ``None`` : pas de socle ou rien à commiter. Seuls ces chemins sont commités.
+    proc = gitops._git(books_root, "ls-tree", "-r", "--name-only", "HEAD", check=False)  # noqa: SLF001
+    tracked = set(proc.stdout.splitlines()) if proc.returncode == 0 else set()
+    return [f for f in folders if f"{f}/{series_layout.MARKER}" in tracked]
+
+
+def new_collection_folders(books_root: Path, projects: list[Path]) -> list[str]:
+    """Dossiers de collection pas encore publiés dans le socle qui contiennent l'un des ``projects``."""
+    root = books_root.resolve()
+    rels = [_rel(root, p) for p in projects]
+    folders = [f for f in collection_folders(root) if any(r == f or r.startswith(f + "/") for r in rels)]
+    tracked = set(_tracked_collection_folders(root, folders))
+    return [f for f in folders if f not in tracked]
+
+
+def _commit_only(books_root: Path, message: str, paths: list[str], gitignore: str) -> str | None:
+    """Commite exactement ``paths`` (contenu du disque) et ``.gitignore`` = ``gitignore``, rien d'autre.
+
+    Index temporaire bâti sur HEAD : ni l'index du socle (ce qu'une autre session a mis de côté),
+    ni les autres modifications de ``.gitignore`` n'entrent dans le commit. Hash court, ou None
+    si rien ne change.
+    """
+    import tempfile
+
+    g = gitops._git  # noqa: SLF001
+    proc = g(books_root, "rev-parse", "--verify", "-q", "HEAD", check=False)
+    head = proc.stdout.strip() if proc.returncode == 0 else None  # None : socle sans commit
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        g(books_root, "read-tree", *(["HEAD"] if head else ["--empty"]), env=env)
+        if paths:
+            g(books_root, "add", "-A", "--", *paths, env=env)
+        blob = g(books_root, "hash-object", "-w", "--stdin", input=gitignore).stdout.strip()
+        g(books_root, "update-index", "--add", "--cacheinfo", f"100644,{blob},.gitignore", env=env)
+        tree = g(books_root, "write-tree", env=env).stdout.strip()
+    if head and tree == g(books_root, "rev-parse", "HEAD^{tree}").stdout.strip():
+        return None
+    parent = ["-p", head] if head else []
+    commit = g(books_root, "commit-tree", tree, *parent, "-m", message).stdout.strip()
+    g(books_root, "update-ref", "-m", f"commit: {message}", "HEAD", commit, *([head] if head else []))
+    g(books_root, "reset", "-q", "--", ".gitignore", *paths)  # index du socle aligné sur ces chemins
+    return g(books_root, "rev-parse", "--short", "HEAD").stdout.strip()
+
+
+def publish_collection_specs(
+    books_root: Path, message: str, *, folders: list[str] | None = None, push: bool = True
+) -> gitops.GitResult | None:
+    """Liste blanche à jour, puis commit (et push) des ``specs/``, ``styles/`` et marqueurs.
+
+    ``folders`` : dossiers de collection à publier (défaut : tous). Seuls ces chemins et le bloc
+    généré du ``.gitignore`` sont commités : les autres modifications du ``.gitignore``, de
+    l'index ou des autres collections (le travail en cours d'une autre session) restent locales.
+    ``push=False`` : commit local seulement ; jamais de push si le socle portait déjà des
+    commits non poussés. ``None`` : pas de socle ou rien à commiter.
     """
     from bookai import series_layout
 
@@ -559,28 +634,25 @@ def publish_collection_specs(books_root: Path, message: str) -> gitops.GitResult
         return None
     try:
         write_collection_whitelist(books_root)
-        folders = collection_folders(books_root)
+        everything = collection_folders(books_root)
+        chosen = everything if folders is None else [f for f in everything if f in set(folders)]
         paths = [
-            ".gitignore",
-            *(f"{f}/{sub}" for f in folders for sub in COLLECTION_DIRS),
-            *(f"{f}/{series_layout.MARKER}" for f in folders),
+            *(f"{f}/{sub}" for f in chosen for sub in COLLECTION_DIRS),
+            *(f"{f}/{series_layout.MARKER}" for f in chosen),
         ]
-        for f in folders:  # collection mère sans specs propres : son marqueur suit aussi
+        for f in chosen:  # collection mère sans specs propres : son marqueur suit aussi
             parent = f.rsplit("/", 1)[0] if "/" in f else None
             if parent and (books_root / parent / series_layout.MARKER).is_file():
                 paths.append(f"{parent}/{series_layout.MARKER}")
         paths = [p for p in dict.fromkeys(paths) if (books_root / p).exists()]
-        gitops._git(books_root, "add", "-A", "--", *paths)  # noqa: SLF001
-        staged = gitops._git(books_root, "diff", "--cached", "--name-only", "--", *paths).stdout.strip()  # noqa: SLF001
-        if not staged:
+        published = sorted({*_tracked_collection_folders(books_root, everything), *chosen})
+        head_gitignore = gitops._git(books_root, "show", "HEAD:.gitignore", check=False)  # noqa: SLF001
+        base = head_gitignore.stdout if head_gitignore.returncode == 0 else ""
+        gitignore = _with_whitelist(base, collection_whitelist(books_root, published))
+        ahead = gitops.status(books_root).ahead
+        sha = _commit_only(books_root, message, paths, gitignore)
+        if sha is None:
             return None
-        gitops._git(books_root, "commit", "-q", "-m", message, "--", *paths)  # noqa: SLF001
-        sha = gitops._git(books_root, "rev-parse", "--short", "HEAD").stdout.strip()  # noqa: SLF001
-        if not gitops.status(books_root).upstream:
-            return gitops.GitResult(True, f"consignes commitées ({sha}) ; socle sans branche suivie, non poussé")
-        pushed = gitops.push(books_root)
-        if pushed.success:
-            return gitops.GitResult(True, f"consignes commitées ({sha}) et poussées")
-        return gitops.GitResult(False, f"consignes commitées ({sha}), push échoué : {pushed.output}")
+        return _push_own_commit(books_root, "consignes commitées", sha, ahead, push)
     except gitops.GitOpsError as exc:
         return gitops.GitResult(False, f"consignes : {exc}")

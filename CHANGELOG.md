@@ -4,6 +4,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Corrigé
+
+- `series new` et `series ajouter` n'emportent plus le travail des autres sessions dans le socle :
+  seuls les `specs/`, `styles/` et marqueurs des collections que la commande vient de créer sont
+  commités, avec le seul bloc généré du `.gitignore` (les autres modifications du `.gitignore`, de
+  l'index et des autres collections restent locales ; commit fait sur un index temporaire).
+- `--no-remote` vaut aussi pour le socle : commits locaux, rien n'est poussé.
+- Le socle n'est jamais poussé par bookai s'il portait déjà des commits non poussés (ceux d'une
+  autre session) : le commit de bookai reste local et le message le dit (`publish_inventory`,
+  `publish_collection_specs`, donc aussi `consignes --maj --commit` et la GUI).
+
 ## [1.7.0] — 2026-12-14
 
 ### Ajouté

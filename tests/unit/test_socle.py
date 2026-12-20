@@ -401,3 +401,99 @@ def test_update_realigns_clone_remotes_on_the_inventory(books: Path, origin_repo
     assert gitops.status(books / "nouveau" / "livre").remote_url == str(bare)
     assert f"nouveau/livre\t{bare}\tmain" in (books / socle.INVENTORY_FILE).read_text(encoding="utf-8")
     assert socle.update(books).remotes == []  # idempotent
+
+
+# --- Publication du socle : rien d'autre que ce que bookai a écrit ----------------------
+
+
+def _collection(root: Path, name: str, rel: str) -> None:
+    """Dossier de collection marqué avec ``specs/consignes.md``."""
+    d = root / rel
+    (d / "specs").mkdir(parents=True)
+    (d / ".bookai-serie").write_text(f"{name}\n", encoding="utf-8")
+    (d / "specs" / "consignes.md").write_text(f"# {name}\n", encoding="utf-8")
+
+
+@pytest.fixture
+def busy_socle(tracked_books: tuple[Path, Path]) -> tuple[Path, Path]:
+    """Socle suivi avec une collection publiée, puis du travail en cours d'une autre session."""
+    books, bare = tracked_books
+    _collection(books, "Langages", "langages")
+    assert socle.publish_collection_specs(books, "consignes : langages") is not None
+    # Autre session, non commitée : consignes modifiées et ligne ajoutée à la main au .gitignore.
+    (books / "langages" / "specs" / "consignes.md").write_text("# Langages\nen cours\n", encoding="utf-8")
+    gi = books / ".gitignore"
+    gi.write_text(gi.read_text(encoding="utf-8") + "*.brouillon\n", encoding="utf-8")
+    return books, bare
+
+
+@pytest.mark.unit
+def test_publish_specs_commits_only_the_given_folders_and_the_generated_block(
+    busy_socle: tuple[Path, Path],
+) -> None:
+    books, _bare = busy_socle
+    _collection(books, "Enseigner", "enseigner")
+    r = socle.publish_collection_specs(books, "consignes : enseigner", folders=["enseigner"], push=False)
+    assert r is not None and r.success, r
+    committed = set(_git(books, "show", "--name-only", "--format=", "HEAD").splitlines())
+    assert committed == {".gitignore", "enseigner/.bookai-serie", "enseigner/specs/consignes.md"}
+    head_gitignore = _git(books, "show", "HEAD:.gitignore")
+    assert "!/enseigner/specs/" in head_gitignore
+    assert "*.brouillon" not in head_gitignore  # la modification de l'autre session reste locale
+    # Le travail de l'autre session est intact et toujours non commité.
+    assert "*.brouillon" in (books / ".gitignore").read_text(encoding="utf-8")
+    assert "en cours" in (books / "langages" / "specs" / "consignes.md").read_text(encoding="utf-8")
+    assert set(_git(books, "diff", "--name-only").splitlines()) == {".gitignore", "langages/specs/consignes.md"}
+    assert _git(books, "diff", "--cached", "--name-only") == ""  # rien laissé dans l'index
+
+
+@pytest.mark.unit
+def test_publish_specs_without_push_keeps_the_commit_local(busy_socle: tuple[Path, Path]) -> None:
+    books, bare = busy_socle
+    before = _git(bare, "rev-parse", "main")
+    _collection(books, "Enseigner", "enseigner")
+    r = socle.publish_collection_specs(books, "consignes : enseigner", folders=["enseigner"], push=False)
+    assert r is not None and r.success and "non poussé" in r.output
+    assert _git(bare, "rev-parse", "main") == before
+
+
+@pytest.mark.unit
+def test_publish_never_pushes_commits_it_did_not_make(tracked_books: tuple[Path, Path]) -> None:
+    books, bare = tracked_books
+    (books / "_shared" / "note.md").write_text("commit d'une autre session\n", encoding="utf-8")
+    _git(books, "add", "-A")
+    _git(books, "commit", "-q", "-m", "autre session, pas encore poussé")
+    before = _git(bare, "rev-parse", "main")
+    r = socle.publish_inventory(books, "inventaire : test")
+    assert r is not None and r.success and "non poussé" in r.output
+    assert _git(bare, "rev-parse", "main") == before
+    assert _git(books, "log", "--format=%s", "-1") == "inventaire : test"
+
+
+@pytest.mark.unit
+def test_publish_inventory_without_push(tracked_books: tuple[Path, Path]) -> None:
+    books, bare = tracked_books
+    before = _git(bare, "rev-parse", "main")
+    r = socle.publish_inventory(books, "inventaire : local", push=False)
+    assert r is not None and r.success and "non poussé" in r.output
+    assert _git(bare, "rev-parse", "main") == before
+
+
+@pytest.mark.unit
+def test_series_new_no_remote_commits_only_its_collection_and_pushes_nothing(
+    busy_socle: tuple[Path, Path],
+) -> None:
+    from bookai import series_bootstrap
+    from bookai.commands import series_cmd
+
+    books, bare = busy_socle
+    before = _git(bare, "rev-parse", "main")
+    created = series_bootstrap.create_series(
+        books, "Savoirs", titles=["A", "B"], one_repo=True, parent="Enseigner", parent_dir="enseigner", git=False
+    )
+    series_cmd._publish(books, created, remote=False)
+    assert _git(bare, "rev-parse", "main") == before
+    touched = set(_git(books, "diff", "--name-only", f"{before}..HEAD").splitlines())
+    assert "langages/specs/consignes.md" not in touched
+    assert {"enseigner/specs/consignes.md", "enseigner/savoirs/specs/consignes.md"} <= touched
+    assert "*.brouillon" not in _git(books, "show", "HEAD:.gitignore")

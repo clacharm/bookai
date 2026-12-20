@@ -601,7 +601,12 @@ Mes_Livres/linux/linux_os_libres/        dépôt multi-volume (tome-1-origines/�
   `series_dir` dans chaque book.toml, dépôts distants et inventaire du socle. Options :
   `--dir` (nom court du dossier), `--groupe Pedagogie/BUT/GEII`, `--un-depot` (un seul
   dépôt multi-volume, dossiers `tome-1`… ou `tome-01`… au-delà de 9 tomes),
-  `--no-remote`.
+  `--no-remote` (ni dépôts distants ni push : les commits du socle restent locaux).
+- Dans le socle, `series new` et `series ajouter` ne commitent que ce qu'ils ont créé : les
+  `specs/`, `styles/` et marqueurs des nouvelles collections, le bloc généré du `.gitignore` et
+  `projets.tsv`. Le travail en cours d'une autre session (autres collections, autres lignes du
+  `.gitignore`, index) reste tel quel. bookai ne pousse jamais un socle qui portait déjà des
+  commits non poussés : il le signale.
 - `bookai series ajouter "Nom" [--titre …]` : tome suivant (rang maximal + 1). Série d'un
   seul dépôt multi-volume : nouveau dossier `tome-N-<titre>` dans le dépôt et entrée
   `volumes` (rien n'est commité) ; sinon nouveau dépôt dans le dossier de série.

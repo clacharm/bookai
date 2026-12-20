@@ -89,7 +89,14 @@ def git_available() -> bool:
     return shutil.which("git") is not None
 
 
-def _git(workdir: Path, *args: str, timeout: int = 30, check: bool = True) -> subprocess.CompletedProcess[str]:
+def _git(
+    workdir: Path,
+    *args: str,
+    timeout: int = 30,
+    check: bool = True,
+    env: Mapping[str, str] | None = None,
+    input: str | None = None,  # noqa: A002 — même nom que subprocess.run
+) -> subprocess.CompletedProcess[str]:
     try:
         proc = subprocess.run(  # noqa: S603
             ["git", *args],  # noqa: S607
@@ -98,7 +105,8 @@ def _git(workdir: Path, *args: str, timeout: int = 30, check: bool = True) -> su
             text=True,
             timeout=timeout,
             check=False,
-            env={**isolated_env(workdir), **_ENV},
+            env={**isolated_env(workdir), **_ENV, **(env or {})},
+            input=input,
         )
     except subprocess.TimeoutExpired as exc:
         raise GitOpsError(f"git {args[0]} : délai de {timeout}s dépassé") from exc

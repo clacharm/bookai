@@ -98,7 +98,11 @@ def ranger_cmd(
 
 
 def _publish(root: Path, created: list[Path], remote: bool) -> None:
-    """Dépôt distant de chaque projet créé, puis inventaire du socle commité et poussé."""
+    """Dépôt distant de chaque projet créé, puis consignes des nouvelles collections et inventaire du socle.
+
+    Le socle ne reçoit que ce que la commande a créé ; ``remote=False`` (``--no-remote``) : commits
+    locaux, rien n'est poussé, ni les livres ni le socle.
+    """
     from bookai import gitops, socle
     from bookai.remote import create_project_remote
 
@@ -115,11 +119,17 @@ def _publish(root: Path, created: list[Path], remote: bool) -> None:
                 f"  {mark} {escape(rel)} : dépôt distant " + ("créé" if r.success else f"non créé ({escape(why)})")
             )
     if socle.is_socle(root):
-        specs = socle.publish_collection_specs(root, "consignes : specs/ des nouvelles collections")
-        if specs is not None:
-            mark = "[green]✓[/green]" if specs.success else "[yellow]![/yellow]"
-            console.print(f"{mark} socle : {escape(specs.output)}")
-        inv = socle.publish_inventory(root, f"inventaire : {len(created)} projet(s) de série")
+        # Seules les collections que cette commande a créées, jamais le travail en cours d'une
+        # autre session ; --no-remote : commits locaux, rien n'est poussé.
+        folders = socle.new_collection_folders(root, created)
+        if folders:
+            specs = socle.publish_collection_specs(
+                root, "consignes : specs/ des nouvelles collections", folders=folders, push=remote
+            )
+            if specs is not None:
+                mark = "[green]✓[/green]" if specs.success else "[yellow]![/yellow]"
+                console.print(f"{mark} socle : {escape(specs.output)}")
+        inv = socle.publish_inventory(root, f"inventaire : {len(created)} projet(s) de série", push=remote)
         if inv is not None:
             console.print(
                 ("[green]✓[/green]" if inv.success else "[yellow]![/yellow]") + f" socle : {escape(inv.output)}"
