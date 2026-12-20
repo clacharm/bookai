@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.7.1] — 2026-12-20
+
 ### Corrigé
 
 - `series new` et `series ajouter` n'emportent plus le travail des autres sessions dans le socle :
