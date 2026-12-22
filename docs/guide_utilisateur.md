@@ -332,6 +332,28 @@ Toutes les fiches, groupées par dossier. Recherche (`/`), filtres par type
 pousser ou récupérer, sans distant), tri. Les badges d'alerte en haut
 permettent d'un clic de voir les projets à sauvegarder.
 
+Le camembert de chaque fiche montre l'avancement de la rédaction : part des chapitres
+**relus** (vert), **écrits** (bleu), en **squelette** (orange) et **vides** (gris) ; le
+pourcentage compte les chapitres écrits ou relus. Dans un projet à plusieurs tomes, chaque
+tome pèse autant. Le détail par tome est dans la vue d'ensemble du projet.
+
+L'état vient de `specs/avancement.json`, un fichier par livre ou par tome :
+
+```json
+{
+  "version": 1,
+  "chapitres": [
+    {"numero": 1, "titre": "Une question de 1936", "statut": "relu"},
+    {"numero": 2, "titre": "La machine", "statut": "squelette"}
+  ]
+}
+```
+
+Statuts : `vide`, `squelette`, `ecrit`, `relu`. Sans ce fichier, l'état est estimé (« ≈ ») :
+un chapitre de moins de 120 mots est un squelette, et les marques de `suivi-redaction.md`
+ajoutent les chapitres prévus et les relectures. `bookai avancement init` crée le fichier à
+partir de cette estimation.
+
 ### 3.3 La fiche d'un projet et ses sections
 
 Sous le fil d'Ariane, chaque projet a ses sections :
@@ -924,6 +946,9 @@ bookai reformulate FICHIER -p N [--model …]  reformuler un paragraphe
 bookai analyze terminology                   cohérence terminologique
 bookai serve [--port 8030] [--root …] [--open]
 bookai open pdf                              ouvrir le PDF du projet
+bookai avancement voir [dossier]             statut de chaque chapitre
+bookai avancement init [dossier] [--tous]    créer ou compléter specs/avancement.json
+bookai avancement statut 4-9 relu [dossier]  changer le statut de chapitres
 bookai snapshot "message"                    commit de tout l'état
 bookai check-clean                           échoue si le dépôt n'est pas propre
 bookai sync-config [-o latex-correct.toml]   dériver latex-correct.toml

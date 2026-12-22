@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bookai import gitops
+from bookai import gitops, progress
 from bookai.config import BookaiConfig, load_book_toml
 from bookai.git import git_branch, git_has_commits, git_status_porcelain
 from bookai.series_layout import group_of, project_series
@@ -15,8 +15,10 @@ from bookai.titles import project_title
 from bookai.web.models import (
     CompileInfo,
     GitInfo,
+    ProgressInfo,
     ProjectDetail,
     ProjectSummary,
+    TomeProgressInfo,
     TranslationInfo,
     VersionInfo,
     VolumeInfo,
@@ -132,6 +134,24 @@ def list_projects(books_root: Path) -> list[ProjectSummary]:
     return sorted((s for s in summaries if s is not None), key=lambda p: p.slug.lower())
 
 
+def _progress(project_dir: Path, cfg: BookaiConfig) -> ProgressInfo | None:
+    """Avancement de la rédaction ; son échec ne masque pas le projet."""
+    try:
+        tomes = progress.project_progress(project_dir, cfg)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Avancement illisible %s : %s", project_dir, exc)
+        return None
+    shares = progress.shares(tomes)
+    if not shares:
+        return None
+    infos = []
+    for t in tomes:
+        states = [c.statut for c in t.chapters]
+        counts = {s: states.count(s) for s in progress.STATUSES}
+        infos.append(TomeProgressInfo(tome=t.tome, declared=t.declared, **counts))
+    return ProgressInfo(**shares, tomes=infos)
+
+
 def _build_summary(books_root: Path, project_dir: Path) -> ProjectSummary:
     cfg = load_book_toml(project_dir / "book.toml")
     n_tex = sum(1 for _ in project_dir.rglob("*.tex"))
@@ -162,6 +182,7 @@ def _build_summary(books_root: Path, project_dir: Path) -> ProjectSummary:
         parent_collection=cfg.library.parent_collection or None,
         collection_rank=cfg.library.collection_rank,
         volume=cfg.library.volume,
+        progress=_progress(project_dir, cfg),
     )
 
 
@@ -221,6 +242,7 @@ def get_project_detail(books_root: Path, slug: str) -> ProjectDetail | None:
         book_toml_raw=(project_dir / "book.toml").read_text(encoding="utf-8"),
         documents_enabled=cfg.documents is not None,
         versions=[VersionInfo(name=v.name, label=v.label or v.name) for v in cfg.latex.versions],
+        progress=_progress(project_dir, cfg),
         pdf=main_pdf if (project_dir / main_pdf).is_file() else None,
         translations=[
             TranslationInfo(

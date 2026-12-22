@@ -17,6 +17,7 @@ from bookai.commands.git_cmds import check_clean, snapshot
 from bookai.commands.import_epub_cmd import import_epub_cmd
 from bookai.commands.init_cmd import init
 from bookai.commands.open_pdf_cmd import open_app
+from bookai.commands.progress_cmd import avancement_app
 from bookai.commands.reformulate_cmd import reformulate
 from bookai.commands.series_cmd import series_app
 from bookai.commands.serve_cmd import serve
@@ -61,6 +62,7 @@ app.command()(reformulate)
 app.command()(serve)
 app.command("import-epub")(import_epub_cmd)
 app.command("consignes")(consignes_cmd)
+app.add_typer(avancement_app, name="avancement")
 app.add_typer(open_app, name="open")
 app.add_typer(analyze_app, name="analyze")
 app.add_typer(export_app, name="export")

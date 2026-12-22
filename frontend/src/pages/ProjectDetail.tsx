@@ -3,6 +3,7 @@ import { BookCover } from '../components/BookCover'
 import { KeywordsEditor } from '../components/KeywordsEditor'
 import { useLibrary } from '../hooks/useLibrary'
 import { collectionUrl, openPdf } from '../lib/api'
+import { ProgressTable } from '../components/ProgressPie'
 import { ReadLinks } from '../components/ReadLinks'
 import { BatchCompileButton } from '../components/BatchCompileButton'
 import { useProject } from '../hooks/useProject'
@@ -223,6 +224,11 @@ export default function ProjectDetail() {
                   <ReadLinks book={book} />
                 )}
               </div>
+            </Card>
+          )}
+          {project.progress && (
+            <Card title="Avancement">
+              <ProgressTable progress={project.progress} />
             </Card>
           )}
           <Card title="Actions">

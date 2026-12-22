@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useProjects } from '../hooks/useProjects'
+import { ProgressLegend } from '../components/ProgressPie'
 import { ProjectCard } from '../components/ProjectCard'
 import { Button, EmptyState, SkeletonCard } from '../components/ui'
 import {
@@ -299,6 +300,7 @@ export default function Dashboard() {
         />
       ) : (
         <div className="space-y-8 ui-fade-in">
+          <ProgressLegend />
           {groupProjects(filtered).map(([group, items]) => (
             <section key={group ?? '__root__'}>
               {group !== null && (

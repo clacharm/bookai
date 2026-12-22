@@ -37,6 +37,27 @@ class CompileInfo(BaseModel):
     last_modified: datetime | None = None
 
 
+class TomeProgressInfo(BaseModel):
+    """Nombre de chapitres par statut d'un livre ou d'un tome (``tome`` vide : livre seul)."""
+
+    tome: str = ""
+    vide: int = 0
+    squelette: int = 0
+    ecrit: int = 0
+    relu: int = 0
+    declared: bool = False  # specs/avancement.json (sinon : estimé)
+
+
+class ProgressInfo(BaseModel):
+    """Avancement de la rédaction : part de chaque statut (somme 1, chaque tome pèse autant)."""
+
+    vide: float
+    squelette: float
+    ecrit: float
+    relu: float
+    tomes: list[TomeProgressInfo]
+
+
 class ProjectSummary(BaseModel):
     """Vue compacte pour la liste."""
 
@@ -58,6 +79,8 @@ class ProjectSummary(BaseModel):
     parent_collection: str | None = None
     collection_rank: int | None = None
     volume: int | None = None
+    # Avancement de la rédaction (None : aucun chapitre connu)
+    progress: ProgressInfo | None = None
 
 
 class VersionInfo(BaseModel):
@@ -102,6 +125,7 @@ class ProjectDetail(BaseModel):
     versions: list[VersionInfo] = Field(default_factory=list)
     # PDF du document principal (relatif au projet) s'il existe, et traductions du livre
     pdf: str | None = None
+    progress: ProgressInfo | None = None
     translations: list[TranslationInfo] = Field(default_factory=list)
 
 

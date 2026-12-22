@@ -6,6 +6,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Ajouté
 
+- **Avancement de la rédaction** : un camembert sur chaque fiche de la page Projets (vide, squelette,
+  écrit, relu) et le détail par tome dans la vue d'ensemble. L'état des chapitres se déclare dans
+  `specs/avancement.json` (un par livre ou par tome) ; sans ce fichier, il est estimé d'après les
+  `.tex` et `suivi-redaction.md`.
+- `bookai avancement voir | init [--tous] | statut 4-9 relu` pour lire, créer et tenir ce fichier.
 - Bouton **📁 Ouvrir le dossier** à côté des boutons de lecture (vue d'ensemble d'un projet, fiche
   d'un tome, page d'une collection) : ouvre le dossier du livre ou du tome dans le Finder.
 

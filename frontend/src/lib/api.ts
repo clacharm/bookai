@@ -14,6 +14,19 @@ export const api = axios.create({
 });
 
 // Types miroir des modèles Pydantic du backend
+/** Statuts d'un chapitre, du moins au plus avancé. */
+export type ChapterStatus = "vide" | "squelette" | "ecrit" | "relu";
+
+/** Chapitres par statut d'un tome (`tome` vide : livre seul). */
+export type TomeProgress = Record<ChapterStatus, number> & {
+  tome: string;
+  /** Lu dans specs/avancement.json ; sinon estimé. */
+  declared: boolean;
+};
+
+/** Avancement de la rédaction : part de chaque statut (somme 1, chaque tome pèse autant). */
+export type ProjectProgress = Record<ChapterStatus, number> & { tomes: TomeProgress[] };
+
 export interface ProjectSummary {
   /** Chemin relatif à la racine des livres, segments joints par `~` (ex. `Pedagogie~robotique_but2`). */
   slug: string;
@@ -38,6 +51,8 @@ export interface ProjectSummary {
   collection_rank?: number | null;
   /** Rang du livre dans sa collection. */
   volume?: number | null;
+  /** Avancement de la rédaction, null si aucun chapitre n'est connu. */
+  progress?: ProjectProgress | null;
 }
 
 /** Une collection de la vue Projets : ses livres, ou ses sous-collections. */
@@ -156,6 +171,8 @@ export interface ProjectDetail {
   n_tex: number;
   compile: CompileInfo;
   book_toml_raw: string;
+  /** Avancement de la rédaction, null si aucun chapitre n'est connu. */
+  progress?: ProjectProgress | null;
   /** Projet « recueil de documents » : page Documents disponible */
   documents_enabled?: boolean;
   /** Autres versions du document principal ([[latex.versions]]) */

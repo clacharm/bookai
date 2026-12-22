@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { ProgressPie } from './ProgressPie'
 import { slugToPath, type ProjectSummary } from '../lib/api'
 
 interface ProjectCardProps {
@@ -64,6 +65,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
         <span>{project.n_tex} fichiers .tex</span>
         <span>·</span>
         <span>{project.language}</span>
+        {project.progress && <span className="ml-auto"><ProgressPie progress={project.progress} /></span>}
       </div>
     </Link>
   )
