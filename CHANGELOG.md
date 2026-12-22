@@ -4,6 +4,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- Bouton **📁 Ouvrir le dossier** à côté des boutons de lecture (vue d'ensemble d'un projet, fiche
+  d'un tome, page d'une collection) : ouvre le dossier du livre ou du tome dans le Finder.
+
 ## [1.7.1] — 2026-12-20
 
 ### Corrigé

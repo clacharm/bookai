@@ -204,3 +204,21 @@ def test_save_download_refuses_traversal(fake_root: Path, tmp_path: Path) -> Non
         r = _client(fake_root).post("/api/projects/demo/save-download?path=../../etc/passwd")
     assert r.status_code in (400, 404)
     assert not (tmp_path / "Downloads").exists()
+
+
+def test_open_folder_route_project_and_volume(fake_root: Path) -> None:
+    (fake_root / "demo" / "tome-1").mkdir()
+    with patch("bookai.web.routes.files.open_folder") as mock_open:
+        client = _client(fake_root)
+        assert client.post("/api/projects/demo/open-folder").status_code == 200
+        assert client.post("/api/projects/demo/open-folder?path=tome-1").status_code == 200
+    root = (fake_root / "demo").resolve()
+    assert [c.args[0] for c in mock_open.call_args_list] == [root, root / "tome-1"]
+
+
+@pytest.mark.parametrize(("path", "status"), [("..", 400), ("absent", 404), ("main.tex", 404)])
+def test_open_folder_route_refuses(fake_root: Path, path: str, status: int) -> None:
+    with patch("bookai.web.routes.files.open_folder") as mock_open:
+        r = _client(fake_root).post("/api/projects/demo/open-folder", params={"path": path})
+    assert r.status_code == status
+    mock_open.assert_not_called()

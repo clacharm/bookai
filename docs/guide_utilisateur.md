@@ -338,7 +338,7 @@ Sous le fil d'Ariane, chaque projet a ses sections :
 
 | Section | Ce qu'on y fait |
 |---|---|
-| **🏠 Vue d'ensemble** | métadonnées, fichiers, tomes, actions de compilation, snapshot Git |
+| **🏠 Vue d'ensemble** | métadonnées, fichiers, tomes, lecture (PDF, EPUB), **📁 Ouvrir le dossier** dans le Finder, actions de compilation, snapshot Git |
 | **✅ Corriger** | session de correction interactive (§ 4) |
 | **✏️ Éditer** | éditeur LaTeX avec palette des commandes du style, orthographe en direct, aperçus (§ 5) |
 | **🔎 Rechercher** | recherche plein texte dans les fichiers du projet (expression régulière, casse, mot entier, filtre par extension et dossier) ; un résultat ouvre l'éditeur à la ligne |

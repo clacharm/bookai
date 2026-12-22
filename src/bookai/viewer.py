@@ -24,3 +24,19 @@ def open_pdf(path: Path) -> None:
     else:
         raise ViewerError(f"Plateforme non supportée : {sys.platform}")
     subprocess.run(cmd, check=False)  # noqa: S603
+
+
+def open_folder(path: Path) -> None:
+    """Ouvre un dossier dans le Finder (macOS) ou le gestionnaire de fichiers (Linux)."""
+    if not path.is_dir():
+        raise ViewerError(f"Dossier introuvable : {path}")
+    if sys.platform == "darwin":
+        # Finder explicitement : `open` seul lancerait un dossier nommé « x.app ».
+        cmd = ["open", "-a", "Finder", str(path)]
+    elif sys.platform.startswith("linux"):
+        if shutil.which("xdg-open") is None:
+            raise ViewerError("xdg-open non disponible")
+        cmd = ["xdg-open", str(path)]
+    else:
+        raise ViewerError(f"Plateforme non supportée : {sys.platform}")
+    subprocess.run(cmd, check=False)  # noqa: S603

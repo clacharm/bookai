@@ -305,6 +305,12 @@ export async function openPdf(slug: string, path: string): Promise<void> {
   window.open(pdfUrl(slug, path), "_blank", "noopener");
 }
 
+/** Ouvre le dossier du projet (ou d'un tome) dans le Finder : le serveur local s'en charge,
+ *  dans le navigateur comme dans l'application de bureau. */
+export async function openFolder(slug: string, path = ""): Promise<void> {
+  await api.post(`/projects/${slug}/open-folder`, null, { params: { path } });
+}
+
 /** Application de bureau : copie un livrable dans Téléchargements (le serveur local
  *  l'écrit lui-même) et renvoie le nom retenu ; sa fenêtre enregistre un lien
  *  `download` sans rien montrer. */

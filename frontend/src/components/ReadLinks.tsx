@@ -1,9 +1,19 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { FORMAT_LABELS, readUrl, type BookCard, type BookFormat } from '../lib/api'
+import { FORMAT_LABELS, openFolder, readUrl, type BookCard, type BookFormat } from '../lib/api'
 
-/** Boutons de lecture d'un livre ou d'un tome (le tome passe dans `?volume=`). */
+/** Boutons de lecture d'un livre ou d'un tome (le tome passe dans `?volume=`), et ouverture de son dossier. */
 export function ReadLinks({ book, compact = false }: { book: BookCard; compact?: boolean }) {
   const pill = compact ? 'px-2 py-0.5 text-xs' : 'px-3 py-1.5 text-sm'
+  const [folderError, setFolderError] = useState(false)
+  const showFolder = async () => {
+    setFolderError(false)
+    try {
+      await openFolder(book.slug, book.volume_dir ?? '')
+    } catch {
+      setFolderError(true)
+    }
+  }
   return (
     <div className={compact ? 'flex flex-wrap gap-1 mt-0.5' : 'flex flex-col gap-2'}>
       {(['pdf', 'liseuse', 'epub'] as BookFormat[]).map((f) =>
@@ -30,6 +40,15 @@ export function ReadLinks({ book, compact = false }: { book: BookCard; compact?:
       >
         📝 {compact ? 'Notes' : 'Notes de lecture'}
       </Link>
+      <button
+        type="button"
+        onClick={() => void showFolder()}
+        title={`Ouvrir le dossier ${book.volume_dir ? 'du tome' : 'du livre'} dans le Finder`}
+        className={`${pill} rounded bg-slate-100 text-slate-700 text-center hover:bg-slate-200`}
+      >
+        📁 {compact ? 'Dossier' : 'Ouvrir le dossier'}
+      </button>
+      {folderError && <span role="alert" className="text-xs text-red-700">Impossible d'ouvrir le dossier</span>}
     </div>
   )
 }

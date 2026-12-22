@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 
 from bookai.cli import app
 from bookai.errors import ViewerError
-from bookai.viewer import open_pdf
+from bookai.viewer import open_folder, open_pdf
 
 
 def _run(args: list[str], cwd: Path) -> object:
@@ -81,3 +81,14 @@ def test_open_pdf_function_unsupported_platform(tmp_path: Path) -> None:
     pdf.write_bytes(b"%PDF")
     with patch.object(sys, "platform", "win32"), pytest.raises(ViewerError, match="non supportée"):
         open_pdf(pdf)
+
+
+def test_open_folder_macos(tmp_path: Path) -> None:
+    with patch.object(sys, "platform", "darwin"), patch("bookai.viewer.subprocess.run") as mock_run:
+        open_folder(tmp_path)
+    assert mock_run.call_args[0][0] == ["open", "-a", "Finder", str(tmp_path)]
+
+
+def test_open_folder_missing(tmp_path: Path) -> None:
+    with pytest.raises(ViewerError, match="introuvable"):
+        open_folder(tmp_path / "nope")

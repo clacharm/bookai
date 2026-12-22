@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 
 from bookai.errors import ViewerError
-from bookai.viewer import open_pdf
+from bookai.viewer import open_folder, open_pdf
 from bookai.web.models import TexFileInfo, TexFilesResponse
 from bookai.web.scanner import resolve_project_dir
 from bookai.web.settings import WebSettings
@@ -174,6 +174,28 @@ def open_pdf_in_viewer(
     except ViewerError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     return {"opened": path}
+
+
+@router.post("/open-folder")
+def open_folder_in_file_manager(
+    slug: str,
+    path: str = Query("", description="Sous-dossier du projet, un tome par exemple (vide = racine)"),
+    settings: WebSettings = Depends(_get_settings),
+) -> dict[str, str]:
+    """Ouvre le dossier du projet ou d'un tome dans le gestionnaire de fichiers (Finder sur macOS)."""
+    project_dir = resolve_project_dir(settings.books_root, slug)
+    if project_dir is None:
+        raise HTTPException(status_code=404, detail=f"Projet introuvable : {slug}")
+    target = (project_dir / path).resolve()
+    if not target.is_relative_to(project_dir):
+        raise HTTPException(status_code=400, detail="Chemin invalide")
+    if not target.is_dir():
+        raise HTTPException(status_code=404, detail=f"Dossier introuvable : {path}")
+    try:
+        open_folder(target)
+    except ViewerError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"opened": str(target)}
 
 
 def downloads_dir() -> Path:
