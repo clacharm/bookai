@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.8.0] — 2026-12-22
+
 ### Ajouté
 
 - **Avancement de la rédaction** : un camembert sur chaque fiche de la page Projets (vide, squelette,
