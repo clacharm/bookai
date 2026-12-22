@@ -90,6 +90,8 @@ def _source(project: Path, path: str) -> Path:
 class SourceNote(BaseModel):
     path: str
     content: str = Field(default="", max_length=200000)
+    # Version lue avant modification ; absente : écriture sans contrôle.
+    base_version: str | None = None
 
 
 @router.get("/projects/{slug}/reading/note")
@@ -100,9 +102,11 @@ def get_note(slug: str, path: str, settings: WebSettings = Depends(_settings)) -
         note = reading.note_path(project, path)
     except ValueError as exc:
         raise HTTPException(400, "Chemin de note invalide") from exc
+    content, version = reading.read_note(note)
     return {
         "path": note.relative_to(project).as_posix(),
-        "content": note.read_text(encoding="utf-8") if note.is_file() else reading.note_template(path),
+        "content": content if version else reading.note_template(path),
+        "version": version,
     }
 
 
@@ -114,8 +118,11 @@ def put_note(slug: str, body: SourceNote, settings: WebSettings = Depends(_setti
         path = reading.note_path(project, body.path)
     except ValueError as exc:
         raise HTTPException(400, "Chemin de note invalide") from exc
-    ai_settings.private_write(path, body.content)
-    return {"saved": path.relative_to(project).as_posix()}
+    try:
+        version = reading.save_note(path, body.content, body.base_version)
+    except reading.NoteConflictError as exc:
+        raise HTTPException(409, exc.detail()) from exc
+    return {"saved": path.relative_to(project).as_posix(), "version": version}
 
 
 @router.get("/projects/{slug}/reading/page-sources")
@@ -369,11 +376,12 @@ def _mark_handled(project: Path, review: dict[str, Any]) -> int:
     note = reading.note_path(project, review["path"])
     if not note.is_file():
         return 0
-    text = note.read_text(encoding="utf-8")
     model = review["profile"].get("label") or review["profile"].get("model", "IA")
     stamp = f"→ {date.today():%d/%m/%Y} : traité par l'IA ({model}), proposition acceptée."
-    updated = reading.mark_done(text, chosen, stamp)
-    if updated == text:
-        return 0
-    note.write_text(updated, encoding="utf-8")
+    with reading.note_lock:  # relire et réécrire sans enregistrement intercalé
+        text = reading.read_note(note)[0]
+        updated = reading.mark_done(text, chosen, stamp)
+        if updated == text:
+            return 0
+        reading.save_note(note, updated)
     return sum(1 for c in chosen if c not in reading.todo_items(updated))

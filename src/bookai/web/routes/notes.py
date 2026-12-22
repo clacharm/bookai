@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from bookai import reading
 from bookai.config import load_book_toml
 from bookai.titles import resolve_title
 from bookai.web.scanner import resolve_project_dir
@@ -60,10 +61,13 @@ class NotesResponse(BaseModel):
     path: str
     exists: bool
     content: str
+    version: str = ""  # empreinte du fichier lu ; vide : pas encore créé
 
 
 class NotesWrite(BaseModel):
     content: str
+    # Version lue avant modification ; absente : écriture sans contrôle.
+    base_version: str | None = None
 
 
 def _project(slug: str, settings: WebSettings) -> Path:
@@ -106,10 +110,9 @@ def read_note(slug: str, name: str, settings: WebSettings = Depends(_get_setting
     project_dir = _project(slug, settings)
     rel = _rel_path(name)
     path = project_dir / rel
-    if path.is_file():
-        return NotesResponse(
-            name=name, path=rel, exists=True, content=path.read_text(encoding="utf-8", errors="replace")
-        )
+    content, version = reading.read_note(path)
+    if version:
+        return NotesResponse(name=name, path=rel, exists=True, content=content, version=version)
     title = resolve_title(project_dir, load_book_toml(project_dir / "book.toml"))[0]
     label = "Notes de lecture" if name == DEFAULT_NAME else name
     return NotesResponse(name=name, path=rel, exists=False, content=TEMPLATE.format(name=label, title=title))
@@ -117,15 +120,16 @@ def read_note(slug: str, name: str, settings: WebSettings = Depends(_get_setting
 
 @router.put("/{name}", response_model=NotesResponse)
 def write_note(slug: str, name: str, req: NotesWrite, settings: WebSettings = Depends(_get_settings)) -> NotesResponse:
-    """Écrit une note (création du dossier et du fichier si besoin), de façon atomique."""
+    """Écrit une note (création du dossier et du fichier si besoin), de façon atomique.
+
+    409 si elle a changé depuis ``base_version`` : la réponse porte la version du disque."""
     project_dir = _project(slug, settings)
     rel = _rel_path(name)
-    path = project_dir / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".md.tmp")
-    tmp.write_text(req.content, encoding="utf-8")
-    tmp.replace(path)
-    return NotesResponse(name=name, path=rel, exists=True, content=req.content)
+    try:
+        version = reading.save_note(project_dir / rel, req.content, req.base_version)
+    except reading.NoteConflictError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail()) from exc
+    return NotesResponse(name=name, path=rel, exists=True, content=req.content, version=version)
 
 
 @router.delete("/{name}")

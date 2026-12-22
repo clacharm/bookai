@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
 import 'highlight.js/styles/github.css'
+import { mergeNotes, NoteConflict } from '../lib/noteConflict'
 import { MOD_KEY } from '../lib/platform'
 
 export type EditorMode = 'rendu' | 'texte' | 'cote'
@@ -27,7 +28,11 @@ interface Props {
   /** Prévient le parent quand le brouillon diffère de la version enregistrée. */
   onDirtyChange?: (dirty: boolean) => void
   quickNoteContext?: string
+  /** Enregistre seul après une courte pause (tablette : l'onglet peut être fermé par le système). */
+  autoSave?: boolean
 }
+
+const AUTOSAVE_MS = 1000
 
 type Wrap = { before: string; after: string; placeholder: string }
 
@@ -42,13 +47,14 @@ const TOOLS: Array<{ label: string; title: string; wrap?: Wrap; linePrefix?: str
 ]
 
 /** Éditeur Markdown : rendu / texte / côte à côte, Ctrl-S, barre d'outils, garde-fou avant fermeture. */
-export function MarkdownEditor({ load, save, docKey, title, initialMode = 'cote', quickNote = false, onDirtyChange, quickNoteContext }: Props) {
+export function MarkdownEditor({ load, save, docKey, title, initialMode = 'cote', quickNote = false, onDirtyChange, quickNoteContext, autoSave = false }: Props) {
   const [mode, setMode] = useState<EditorMode>(initialMode)
   const [saved, setSaved] = useState('')
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState<NoteConflict | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const dirty = draft !== saved
 
@@ -60,6 +66,7 @@ export function MarkdownEditor({ load, save, docKey, title, initialMode = 'cote'
     let cancelled = false
     setLoading(true)
     setError(null)
+    setConflict(null)
     load()
       .then((c) => {
         if (cancelled) return
@@ -75,18 +82,40 @@ export function MarkdownEditor({ load, save, docKey, title, initialMode = 'cote'
   }, [docKey])
 
   const doSave = useCallback(async () => {
-    if (!dirty || saving) return
+    if (!dirty || saving || conflict) return
     setSaving(true)
     setError(null)
     try {
       await save(draft)
       setSaved(draft)
     } catch (e) {
-      setError(`Sauvegarde impossible : ${(e as Error).message}`)
+      if (e instanceof NoteConflict) setConflict(e)
+      else setError(`Sauvegarde impossible : ${(e as Error).message}`)
     } finally {
       setSaving(false)
     }
-  }, [dirty, saving, save, draft])
+  }, [dirty, saving, conflict, save, draft])
+
+  // Après un échec, on ne réessaie qu'à la modification suivante (le brouillon n'a pas changé).
+  useEffect(() => {
+    if (!autoSave || !dirty || saving || conflict) return
+    const timer = window.setTimeout(() => void doSave(), AUTOSAVE_MS)
+    const onHide = () => { if (document.visibilityState === 'hidden') void doSave() }
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onHide)
+    }
+  }, [autoSave, dirty, saving, conflict, doSave])
+
+  /** Sortie de conflit : `next` devient le brouillon, comparé à la version du disque. */
+  const resolve = (next: string) => {
+    if (!conflict) return
+    conflict.accept()
+    setSaved(conflict.content)
+    setDraft(next)
+    setConflict(null)
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -177,10 +206,10 @@ export function MarkdownEditor({ load, save, docKey, title, initialMode = 'cote'
         <button
           type="button"
           onClick={() => void doSave()}
-          disabled={!dirty || saving}
+          disabled={!dirty || saving || !!conflict}
           title={`${MOD_KEY} + S`}
           className={`rounded px-2 py-1 text-xs ${
-            dirty && !saving ? 'bg-green-600 text-white hover:bg-green-700' : 'cursor-not-allowed bg-slate-200 text-slate-400'
+            dirty && !saving && !conflict ? 'bg-green-600 text-white hover:bg-green-700' : 'cursor-not-allowed bg-slate-200 text-slate-400'
           }`}
         >
           {saving ? 'Sauvegarde…' : '💾 Sauvegarder'}
@@ -204,6 +233,21 @@ export function MarkdownEditor({ load, save, docKey, title, initialMode = 'cote'
       )}
 
       {error && <div className="m-3 rounded border border-red-300 bg-red-50 p-2 text-sm text-red-700">{error}</div>}
+      {conflict && (
+        <div role="alert" className="m-3 max-h-[60%] shrink-0 overflow-y-auto rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">Cette note a été modifiée ailleurs (autre appareil, autre fenêtre ou IA).</p>
+          <p className="mt-1">Rien n’a été écrasé. « Réunir » part de l’autre version et y ajoute vos nouvelles lignes ; vos suppressions ne sont pas reprises.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="rounded bg-green-600 px-3 py-1.5 text-white" onClick={() => resolve(mergeNotes(saved, draft, conflict.content))}>Réunir les deux</button>
+            <button type="button" className="rounded border border-amber-400 px-3 py-1.5" onClick={() => resolve(draft)}>Garder la mienne</button>
+            <button type="button" className="rounded border border-amber-400 px-3 py-1.5" onClick={() => resolve(conflict.content)}>Prendre l’autre</button>
+          </div>
+          <details className="mt-2">
+            <summary className="cursor-pointer">Voir l’autre version</summary>
+            <pre className="mt-1 whitespace-pre-wrap text-xs">{conflict.content || '(note supprimée)'}</pre>
+          </details>
+        </div>
+      )}
       {loading ? (
         <p className="p-6 text-slate-500">Chargement…</p>
       ) : (

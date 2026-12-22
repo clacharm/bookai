@@ -71,11 +71,10 @@ export const DEFAULT_BASE_URLS: Partial<Record<AIProfile['provider'], string>> =
 export const listAIModels = async (body: { provider: AIProfile['provider']; base_url: string; profile_id: string; key?: string }): Promise<{ models: AIModelInfo[] }> =>
   (await api.post('/settings/ai/models', body, { timeout: 30000 })).data
 const base = (slug: string) => `/projects/${slug}/reading`
-export const fetchSourceNote = async (slug: string, path: string): Promise<{ path: string; content: string }> =>
+export const fetchSourceNote = async (slug: string, path: string): Promise<{ path: string; content: string; version: string }> =>
   (await api.get(`${base(slug)}/note`, { params: { path } })).data
-export const writeSourceNote = async (slug: string, path: string, content: string) => {
-  await api.put(`${base(slug)}/note`, { path, content })
-}
+export const writeSourceNote = async (slug: string, path: string, content: string, baseVersion: string): Promise<{ version: string }> =>
+  (await api.put(`${base(slug)}/note`, { path, content, base_version: baseVersion })).data
 /** Source → PDF : page et boîte (points, depuis le haut gauche) d'une ligne. */
 export const synctexView = async (slug: string, pdf: string, path: string, line: number): Promise<{ found: boolean; page: number; x: number; y: number; w: number; h: number }> =>
   (await api.get(`${base(slug)}/synctex/view`, { params: { pdf, path, line } })).data

@@ -1,18 +1,22 @@
-import { useCallback, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MarkdownEditor } from './MarkdownEditor'
 import { useConfirm } from '../hooks/useConfirm'
+import { versionedNote } from '../lib/noteConflict'
 import { DEFAULT_NOTE, deleteNote, fetchNote, fetchNoteList, writeNote } from '../lib/api'
 
 const LABELS: Record<string, string> = { [DEFAULT_NOTE]: 'Notes de lecture' }
 const VALID_NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,59}$/u
 
 /** Volet de notes d'un livre : un onglet par document, création et suppression. */
-export function NotesPane({ slug, quickNoteContext }: { slug: string; quickNoteContext?: string }) {
+export function NotesPane({ slug, quickNoteContext, autoSave, onDirty }: {
+  slug: string; quickNoteContext?: string; autoSave?: boolean; onDirty?: (dirty: boolean) => void
+}) {
   const qc = useQueryClient()
   const confirm = useConfirm()
   const [current, setCurrent] = useState(DEFAULT_NOTE)
   const [dirty, setDirty] = useState(false)
+  useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
@@ -20,9 +24,16 @@ export function NotesPane({ slug, quickNoteContext }: { slug: string; quickNoteC
   const { data: notes } = useQuery({ queryKey: ['notes', slug], queryFn: () => fetchNoteList(slug) })
   const refresh = () => qc.invalidateQueries({ queryKey: ['notes', slug] })
 
-  const load = useCallback(() => fetchNote(slug, current).then((n) => n.content), [slug, current])
-  const save = useCallback(
-    (content: string) => writeNote(slug, current, content).then(() => void refresh()),
+  const note = useMemo(
+    () =>
+      versionedNote(
+        () => fetchNote(slug, current),
+        async (content, version) => {
+          const written = await writeNote(slug, current, content, version)
+          void refresh()
+          return written
+        },
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh ne dépend que de slug
     [slug, current],
   )
@@ -145,8 +156,9 @@ export function NotesPane({ slug, quickNoteContext }: { slug: string; quickNoteC
       <div className="min-h-0 flex-1">
         <MarkdownEditor
           docKey={`${slug}:${current}`}
-          load={load}
-          save={save}
+          load={note.load}
+          save={note.save}
+          autoSave={autoSave}
           title={current === DEFAULT_NOTE ? 'specs/notes-lecture.md' : `specs/notes/${current}.md`}
           initialMode="texte"
           quickNote

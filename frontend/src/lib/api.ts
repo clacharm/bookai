@@ -1461,6 +1461,8 @@ export interface Notes {
   path: string;
   exists: boolean;
   content: string;
+  /** Empreinte du fichier lu ; vide : pas encore créé. */
+  version: string;
 }
 
 export async function fetchNoteList(slug: string): Promise<NoteInfo[]> {
@@ -1479,10 +1481,11 @@ export async function writeNote(
   slug: string,
   name: string,
   content: string,
+  baseVersion: string,
 ): Promise<Notes> {
   const { data } = await api.put<Notes>(
     `/projects/${slug}/notes/${encodeURIComponent(name)}`,
-    { content },
+    { content, base_version: baseVersion },
   );
   return data;
 }

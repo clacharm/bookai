@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import os
 import re
 import shutil
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 
 
@@ -34,6 +37,57 @@ def note_template(relative: str) -> str:
 
 def digest(content: str) -> str:
     return hashlib.sha256(content.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Écriture d'une note : jamais par-dessus une version que l'appelant n'a pas lue
+# (même note ouverte sur le Mac et sur l'iPad).
+# ---------------------------------------------------------------------------
+
+note_lock = threading.RLock()
+
+
+class NoteConflictError(Exception):
+    """La note a changé depuis sa lecture ; porte la version présente sur le disque."""
+
+    def __init__(self, content: str, version: str) -> None:
+        super().__init__("La note a été modifiée ailleurs depuis son ouverture")
+        self.content = content
+        self.version = version
+
+    def detail(self) -> dict[str, str]:
+        return {"message": str(self), "content": self.content, "version": self.version}
+
+
+def read_note(path: Path) -> tuple[str, str]:
+    """Contenu et version d'une note ; version vide si le fichier n'existe pas."""
+    try:
+        content = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return "", ""
+    return content, digest(content)
+
+
+def save_note(path: Path, content: str, base_version: str | None = None) -> str:
+    """Écrit la note de façon atomique et renvoie sa version.
+
+    ``base_version`` : version lue avant modification ("" : fichier absent). Si le
+    disque en contient une autre, lève ``NoteConflictError`` sans rien écrire, sauf si
+    le contenu y est déjà (renvoi après une réponse perdue). ``None`` : sans contrôle."""
+    with note_lock:
+        current, version = read_note(path)
+        if base_version is not None and version != base_version and not (version and current == content):
+            raise NoteConflictError(current, version)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(dir=path.parent, prefix=".bookai-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(content)
+            Path(name).chmod(path.stat().st_mode & 0o777 if path.is_file() else 0o644)
+            Path(name).replace(path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+        return read_note(path)[1]
 
 
 def page_sources(project: Path, pdf: Path) -> dict[int, list[str]]:

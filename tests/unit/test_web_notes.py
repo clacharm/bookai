@@ -65,3 +65,36 @@ def test_delete_note_but_not_default(client: TestClient, tmp_path: Path) -> None
 def test_unknown_project_404(client: TestClient) -> None:
     assert client.get("/api/projects/nope/notes").status_code == 404
     assert client.put("/api/projects/nope/notes/x", json={"content": "x"}).status_code == 404
+
+
+@pytest.mark.unit
+def test_stale_write_is_refused_and_keeps_both_versions(client: TestClient, tmp_path: Path) -> None:
+    """Deux appareils ouvrent la même note : le second enregistrement n'écrase pas le premier."""
+    url = f"{URL}/notes-lecture"
+    base = client.get(url).json()["version"]
+    assert base == ""  # pas encore de fichier
+    first = client.put(url, json={"content": "Mac", "base_version": base})
+    assert first.status_code == 200
+    stale = client.put(url, json={"content": "iPad", "base_version": base})
+    assert stale.status_code == 409
+    detail = stale.json()["detail"]
+    assert detail["content"] == "Mac" and detail["version"] == first.json()["version"]
+    assert (tmp_path / "demo" / "specs" / "notes-lecture.md").read_text(encoding="utf-8") == "Mac"
+    # Une fois la version du disque prise en compte, l'écriture passe.
+    assert client.put(url, json={"content": "Mac + iPad", "base_version": detail["version"]}).status_code == 200
+
+
+@pytest.mark.unit
+def test_resending_the_same_content_is_not_a_conflict(client: TestClient) -> None:
+    """Réponse perdue puis renvoi : le contenu est déjà sur le disque."""
+    url = f"{URL}/notes-lecture"
+    assert client.put(url, json={"content": "x", "base_version": ""}).status_code == 200
+    assert client.put(url, json={"content": "x", "base_version": ""}).status_code == 200
+
+
+@pytest.mark.unit
+def test_note_deleted_elsewhere_is_a_conflict(client: TestClient) -> None:
+    version = client.put(f"{URL}/Idées", json={"content": "x"}).json()["version"]
+    client.delete(f"{URL}/Idées")
+    r = client.put(f"{URL}/Idées", json={"content": "y", "base_version": version})
+    assert r.status_code == 409 and r.json()["detail"]["version"] == ""

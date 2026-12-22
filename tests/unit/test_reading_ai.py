@@ -71,6 +71,19 @@ def test_notes_follow_paths_including_volumes(env: tuple[TestClient, Path]) -> N
     assert not (project / "specs/notes-lecture.md").exists()
 
 
+def test_source_note_stale_write_is_refused(env: tuple[TestClient, Path]) -> None:
+    client, project = env
+    base = client.get(URL + "/note", params={"path": "chapter.tex"}).json()["version"]
+    body = {"path": "chapter.tex", "base_version": base}
+    saved = client.put(URL + "/note", json={**body, "content": "Mac"})
+    assert saved.status_code == 200
+    stale = client.put(URL + "/note", json={**body, "content": "iPad"})
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["content"] == "Mac"
+    assert stale.json()["detail"]["version"] == saved.json()["version"]
+    assert (project / "specs/notes-sources/chapter.tex.md").read_text() == "Mac"
+
+
 @pytest.mark.parametrize("path", ["../escape.tex", "/tmp/escape.tex", "chapter.md", ".git/secret.tex"])
 def test_source_scope(env: tuple[TestClient, Path], path: str) -> None:
     client, _ = env
