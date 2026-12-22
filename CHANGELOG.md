@@ -4,6 +4,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+## [1.8.1] — 2026-12-22
+
+### Documentation
+
+- Guide : la tenue de `specs/avancement.json` à chaque session est décrite dans
+  `_shared/specification_suivi_editorial.md`. Le programme est identique à la 1.8.0.
+
 ## [1.8.0] — 2026-12-22
 
 ### Ajouté
