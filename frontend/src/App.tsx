@@ -59,7 +59,7 @@ function useAppVersion(): string | null {
 function Layout({ children }: { children: React.ReactNode }) {
   const version = useAppVersion()
   return (
-    <div className="h-screen flex flex-col">
+    <div className="h-dvh flex flex-col">
       <header className="bg-chrome text-chrome-fg px-4 sm:px-6 h-12 flex items-center justify-between shrink-0">
         <Link to="/" className="text-lg font-semibold tracking-tight hover:opacity-90">
           📚 bookai

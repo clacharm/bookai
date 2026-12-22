@@ -989,6 +989,35 @@ note non enregistrée suspend le suivi automatique des sources pour préserver
 son brouillon. **Notes globales du livre** donne accès aux notes existantes,
 qui ne sont pas déplacées ni réparties automatiquement.
 
+### Mode lecture (iPad, tablette)
+
+Sur un écran tactile, le lecteur s'ouvre en **mode lecture** : le livre et ses
+notes en plein écran, sans les outils LaTeX. Sur un ordinateur, le bouton
+**📱 Mode lecture** l'active ; **🛠️ Outils** revient au lecteur complet.
+
+- **Tourner les pages** : balayage horizontal ou flèches pour un PDF ; pour un
+  EPUB, toucher ou balayer le bord gauche ou droit de la page.
+- **📝 Notes / 📖 Livre** ouvre et ferme les notes : à droite en paysage, en
+  panneau sur le bas de la page en portrait. **⤢ Agrandir** leur donne tout l'écran.
+- Les notes s'enregistrent seules après une courte pause.
+- La lecture reprend à la dernière page, mémorisée par fichier sur chaque appareil
+  (aussi hors du mode lecture).
+
+L'iPad se connecte au Mac, qui doit être allumé. Le serveur n'a **aucune
+authentification** : ne pas l'ouvrir au réseau avec `--host 0.0.0.0`. Passer par un
+réseau privé comme Tailscale, installé sur les deux appareils : `bookai serve`,
+puis `tailscale serve --bg 8030`, et ouvrir l'adresse affichée dans Safari. La
+lecture hors ligne n'est pas encore disponible.
+
+### Note modifiée ailleurs
+
+Une note ouverte sur deux appareils (ou modifiée par l'IA) n'est jamais écrasée
+en silence : à l'enregistrement, bookai signale que l'autre version a changé et
+propose de **Réunir les deux** (l'autre version, plus vos nouvelles lignes dans
+`## À traiter` ; vos suppressions ne sont pas reprises), de **Garder la mienne**
+ou de **Prendre l'autre**. Ce contrôle couvre les notes du lecteur, pas les autres
+documents ouverts dans **📚 Doc**.
+
 ### Dialogue avec l'IA et consignes traitées
 
 Après l'envoi, la fenêtre présente un **dialogue** : votre demande, la réponse

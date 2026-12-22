@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLibrary } from '../hooks/useLibrary'
 import { useConfirm } from '../hooks/useConfirm'
@@ -10,6 +10,7 @@ import { ReaderSourceEditor } from '../components/ReaderSourceEditor'
 import { detachPane, openReaderLink, PANE_LABELS, type LinkMessage, type ReaderPane } from '../lib/readerLink'
 import { compileChapter, compileProject, fetchProject, fetchTexFiles, fileUrl, FORMAT_LABELS, inDesktopApp, openPdf, saveDownload, type BookFormat } from '../lib/api'
 import { aiError, fetchPageSources, synctexEdit, synctexView } from '../lib/readingApi'
+import { isTouchScreen, READING_MODE_KEY, readPosition, usePortrait, useVisibleArea, writePosition } from '../lib/readingMode'
 import { LoadingBlock } from '../components/ui'
 
 const EpubReader = lazy(() => import('../components/EpubReader').then(m => ({ default: m.EpubReader })))
@@ -95,6 +96,7 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
   const qc = useQueryClient()
   const confirm = useConfirm()
   const location = useLocation()
+  const navigate = useNavigate()
   const book = books?.find(b => b.slug === slug && (b.volume_dir ?? null) === volume)
   // Projet à tomes ouvert sans tome (lien du projet, ancien marque-page) : premier tome.
   const firstVolume = !book && volume === null ? books?.find(b => b.slug === slug && b.volume_dir) : undefined
@@ -108,6 +110,20 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
   const [dirty, setDirty] = useState(false)
   const [followSource, setFollowSource] = useState(true)
   const [bookPage, setBookPage] = useState(1)
+  // Dernière page lue, par PDF : relue à l'ouverture, puis tenue à jour. Une fenêtre
+  // détachée suit la page de la fenêtre principale.
+  const positioned = useRef('')
+  const positionFile = !paneOnly && fullPath && format !== 'epub' ? fileUrl(slug, fullPath) : ''
+  useEffect(() => {
+    if (!positionFile) return
+    if (positioned.current !== positionFile) {
+      positioned.current = positionFile
+      const last = Number(readPosition(positionFile))
+      if (last >= 1) setBookPage(last)
+      return
+    }
+    writePosition(positionFile, String(bookPage))
+  }, [positionFile, bookPage])
   const [filePage, setFilePage] = useState(1)
   const [filePdf, setFilePdf] = useState<{ source: string; format: string | null; url: string } | null>(null)
   const [revision, setRevision] = useState(0)
@@ -117,6 +133,12 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
   const [autoCompile, setAutoCompile] = useState(() => readFlag(AUTOCOMPILE_KEY, true))
   const [editorDirty, setEditorDirty] = useState(false)
   const [diskRevision, setDiskRevision] = useState(0)
+  // Mode lecture (tablette) : le livre et ses notes, sans les outils LaTeX.
+  const [readingMode, setReadingMode] = useState(() => readFlag(READING_MODE_KEY, isTouchScreen()))
+  const reading = readingMode && !paneOnly
+  const portrait = usePortrait()
+  const area = useVisibleArea(reading)
+  const [globalDirty, setGlobalDirty] = useState(false)
   const toggleEditor = () => setEditorOpen(v => { writeFlag(EDITOR_KEY, !v); return !v })
   const toggleAutoCompile = () => setAutoCompile(v => { writeFlag(AUTOCOMPILE_KEY, !v); return !v })
   // Volets détachés dans d'autres fenêtres (vu de la fenêtre principale), et brouillons
@@ -215,6 +237,16 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
     setAppliedInfo(`Proposition acceptée${moved ? ` : ${moved} consigne(s) passée(s) en « Traité »` : ''}.${autoCompile && format !== 'epub' ? ' Recompilation…' : ''}`)
     saved()
   }
+  const enterReading = async () => {
+    if (editorDirty && !(await confirm({ title: 'Source LaTeX non enregistrée', message: 'Passer en mode lecture et abandonner les modifications du fichier LaTeX ?', confirmLabel: 'Abandonner et lire', danger: true }))) return
+    setEditorDirty(false); setScope('book'); setReadingMode(true); writeFlag(READING_MODE_KEY, true)
+  }
+  const leaveReading = () => { setReadingMode(false); writeFlag(READING_MODE_KEY, false) }
+  const leaveBook = async (e: React.MouseEvent) => {
+    if (!dirty && !globalDirty) return
+    e.preventDefault()
+    if (await confirm({ title: 'Notes non enregistrées', message: 'Quitter le livre et abandonner les modifications de la note ?', confirmLabel: 'Abandonner et quitter', danger: true })) void navigate('/')
+  }
   // --- Liaison entre fenêtres (volets détachés) ---------------------------------------
   // État partagé : page, source, portée, révisions du PDF, du fichier et de la note.
   const linkRef = useRef<ReturnType<typeof openReaderLink> | null>(null)
@@ -309,9 +341,11 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
     linkRef.current?.post({ type: 'editorReveal', reveal })
   }
   // Volets visibles dans cette fenêtre.
-  const visEditor = paneOnly ? paneOnly === 'source' : editorOpen && !detached.source
-  const visPdf = paneOnly ? paneOnly === 'pdf' : view !== 'notes' && !detached.pdf
-  const visNotes = paneOnly ? paneOnly === 'notes' : notesMounted && view !== 'livre' && !detached.notes
+  const visEditor = reading ? false : paneOnly ? paneOnly === 'source' : editorOpen && !detached.source
+  const visPdf = reading ? view !== 'notes' : paneOnly ? paneOnly === 'pdf' : view !== 'notes' && !detached.pdf
+  const visNotes = reading ? view !== 'livre' : paneOnly ? paneOnly === 'notes' : notesMounted && view !== 'livre' && !detached.notes
+  // Portrait : les notes en panneau sur le bas de la page, au lieu d'une colonne trop étroite.
+  const sheet = reading && portrait && visNotes && visPdf
   const sourceSomewhere = visEditor || (!paneOnly && detached.source) || paneOnly === 'source'
   const editorLine = scope === 'book' && source ? pageMap.data?.lines?.[bookPage]?.[source] : undefined
   const compiling = bookCompile.isPending || chapter.isPending
@@ -332,24 +366,38 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
   }
   const PANES: ReaderPane[] = ['source', 'pdf', 'notes']
   // Petit bouton d'en-tête de volet : détacher (fenêtre principale) ou rattacher (fenêtre détachée).
-  const paneButton = (pane: ReaderPane) => paneOnly
+  const paneButton = (pane: ReaderPane) => reading ? null : paneOnly
     ? <button type="button" onClick={() => reattach(pane)} title="Rattacher : rendre ce volet à la fenêtre principale"
         className="rounded px-1.5 py-0.5 text-xs hover:bg-slate-100">↩</button>
     : <button type="button" onClick={() => { detachPane(pane, slug, detachParams); if (pane === 'notes') setNotesMounted(true) }}
         title="Détacher : ouvrir ce volet dans une fenêtre à part (autre écran)" className="rounded px-1.5 py-0.5 text-xs hover:bg-slate-100">⧉</button>
-  return <div className="flex flex-1 min-h-0 flex-col">
+  const barButton = 'min-h-10 shrink-0 rounded border border-slate-300 px-3 hover:bg-slate-100'
+  return <div className={reading ? 'fixed inset-x-0 z-40 flex flex-col bg-white' : 'flex flex-1 min-h-0 flex-col'}
+    style={reading ? { top: area?.top ?? 0, height: area?.height ?? '100dvh' } : undefined}>
+    {reading && <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 text-sm">
+      <Link to="/" onClick={e => void leaveBook(e)} className={`${barButton} flex items-center`}>← Livres</Link>
+      <h1 className="min-w-0 flex-1 truncate font-semibold text-slate-900">{book.title}</h1>
+      <select aria-label="Format" value={format ?? ''} onChange={e => onFormat(e.target.value)} className="min-h-10 rounded border border-slate-300 px-1">
+        {FORMATS.filter(f => book.formats[f]).map(f => <option key={f} value={f}>{FORMAT_LABELS[f]}</option>)}
+      </select>
+      <button type="button" onClick={leaveReading} className={barButton} title="Revenir au lecteur complet : source LaTeX, compilation">🛠️ Outils</button>
+      <button type="button" onClick={() => { setNotesMounted(true); setView(view === 'livre' ? 'cote' : 'livre') }}
+        className="min-h-10 min-w-28 shrink-0 rounded bg-blue-700 px-4 font-semibold text-white">{view === 'livre' ? '📝 Notes' : '📖 Livre'}</button>
+    </div>}
     {paneOnly && <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-3 py-1.5 text-sm">
       <span className="font-semibold">{PANE_LABELS[paneOnly]}</span>
       <span className="truncate text-slate-500">{book.title}{source && paneOnly !== 'pdf' ? ` — ${source}` : ''}</span>
       <span className="ml-auto text-xs text-slate-400">Volet détaché, lié à la fenêtre principale (↩ pour le rattacher)</span>
     </div>}
-    {!paneOnly && <>
+    {!paneOnly && !reading && <>
     <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-2 text-sm">
       <Link to="/" className="text-blue-600 hover:underline">← Bibliothèque</Link>
       <h1 className="font-semibold text-slate-900">{book.title}</h1>
       <div className="flex rounded border border-slate-300 overflow-hidden">{FORMATS.map(f => <button key={f} type="button" disabled={!book.formats[f]} onClick={() => onFormat(f)} className={`px-3 py-1 disabled:opacity-30 ${f === format ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>{FORMAT_LABELS[f]}</button>)}</div>
+      <button type="button" onClick={() => void enterReading()} title="Le livre et ses notes en plein écran, sans les outils LaTeX (tablette)"
+        className="ml-auto rounded border border-slate-300 px-3 py-1 hover:bg-slate-100">📱 Mode lecture</button>
       <button type="button" onClick={toggleEditor} aria-pressed={editorOpen} title="Afficher ou replier le source LaTeX à gauche"
-        className={`ml-auto rounded border border-slate-300 px-3 py-1 ${editorOpen ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>✏️ Source LaTeX</button>
+        className={`rounded border border-slate-300 px-3 py-1 ${editorOpen ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>✏️ Source LaTeX</button>
       <div className="flex rounded border border-slate-300 overflow-hidden">{VIEWS.map(([v, label]) => <button key={v} type="button" onClick={() => { setView(v); if (v !== 'livre') setNotesMounted(true) }} className={`px-3 py-1 ${view === v ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>{label}</button>)}</div>
       {fullPath && (inDesktopApp
         ? <button type="button" className="text-blue-600 hover:underline" title="Copier le fichier dans Téléchargements"
@@ -388,7 +436,7 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
     {outdated && <p role="status" className="bg-amber-50 px-4 py-2 text-sm text-amber-800">Source modifiée : recompilez le fichier ou le livre depuis le projet pour actualiser le PDF.</p>}
     {(chapter.isError || (chapter.data && !chapter.data.success)) && <pre role="alert" className="max-h-40 overflow-auto bg-red-50 p-3 text-xs text-red-700">{chapter.isError ? aiError(chapter.error) : chapter.data?.log_tail}</pre>}
     {texQuery.isError && <p role="alert" className="p-2 text-red-700">{aiError(texQuery.error)}</p>}
-    <div ref={panes} className="flex min-h-0 flex-1">
+    <div ref={panes} className="relative flex min-h-0 flex-1">
       {visEditor && <section aria-label="Source LaTeX" onPointerDownCapture={touch('editor')} onWheelCapture={touch('editor')} onKeyDownCapture={touch('editor')} className={`min-h-0 min-w-0 ${visPdf ? 'shrink-0' : 'flex-1'}`}
         style={visPdf ? { width: `${widths.editor}%` } : undefined}>
         {source
@@ -408,25 +456,31 @@ function ReaderBook({ slug, volume, requested, initialNotes, onFormat, paneOnly 
         onStep={d => setWidths({ ...widths, editor: Math.max(MIN_PANE, Math.min(widths.editor + d, 100 - MIN_PDF - (visNotes ? widths.notes : 0))) })}
         onReset={() => setWidths({ ...widths, editor: DEFAULT_WIDTHS.editor })} />}
       <div onPointerDownCapture={touch('pdf')} onWheelCapture={touch('pdf')} onKeyDownCapture={touch('pdf')} className={`min-h-0 min-w-0 bg-slate-100 ${visPdf ? 'flex-1' : 'hidden'}`}>
-        {format === 'epub' && fullPath ? <Suspense fallback={<LoadingBlock />}><EpubReader key={fullPath} url={fileUrl(slug, fullPath)} /></Suspense> : <>
+        {format === 'epub' && fullPath ? <Suspense fallback={<LoadingBlock />}><EpubReader key={fullPath} url={fileUrl(slug, fullPath)} reading={reading} /></Suspense> : <>
           <div className={`h-full ${scope === 'file' ? 'hidden' : ''}`}>{fullPath ? <ReadingPdf key={`${fullPath}:${revision}`} url={fileUrl(slug, fullPath)} onSystemOpen={inDesktopApp ? () => void openPdf(slug, fullPath) : undefined} page={bookPage} onPage={p => { setBookPage(p); if (!dirty) setFollowSource(true) }}
-            reveal={pdfReveal} tools={paneButton('pdf')}
-            onPoint={canSync ? (page, x, y) => void showInSource(page, x, y, true) : undefined}
-            onViewCenter={canSync ? (page, x, y) => { if (syncScroll && sourceSomewhere && leads('pdf')) void showInSource(page, x, y, false) } : undefined} /> : <p className="p-8">Aucun PDF compilé. Compilez le livre depuis le projet.</p>}</div>
+            reveal={pdfReveal} tools={paneButton('pdf')} reading={reading}
+            onPoint={canSync && !reading ? (page, x, y) => void showInSource(page, x, y, true) : undefined}
+            onViewCenter={canSync && !reading ? (page, x, y) => { if (syncScroll && sourceSomewhere && leads('pdf')) void showInSource(page, x, y, false) } : undefined} /> : <p className="p-8">Aucun PDF compilé. Compilez le livre depuis le projet.</p>}</div>
           <div className={`h-full ${scope === 'book' ? 'hidden' : ''}`}>{currentFileUrl ? <ReadingPdf key={currentFileUrl} url={currentFileUrl} page={filePage} onPage={setFilePage} /> : <p className="p-8 text-slate-600">Sélectionnez une source, puis cliquez sur « Compiler ce fichier ». Son PDF sera affiché avec ses propres notes.</p>}</div>
         </>}
       </div>
-      {visNotes && visPdf && <Splitter label="Largeur des notes"
+      {visNotes && visPdf && !sheet && <Splitter label="Largeur des notes"
         onDrag={x => { const p = percentAt(x); if (p != null) setWidths({ ...widths, notes: Math.max(MIN_PANE, Math.min(100 - p, 100 - MIN_PDF - (visEditor ? widths.editor : 0))) }) }}
         onStep={d => setWidths({ ...widths, notes: Math.max(MIN_PANE, Math.min(widths.notes - d, 100 - MIN_PDF - (visEditor ? widths.editor : 0))) })}
         onReset={() => setWidths({ ...widths, notes: DEFAULT_WIDTHS.notes })} />}
-      {(notesMounted || paneOnly === 'notes') && <aside className={`min-h-0 min-w-0 ${!visNotes ? 'hidden' : visPdf ? 'shrink-0' : 'flex-1'}`}
-        style={visNotes && visPdf ? { width: `${widths.notes}%` } : undefined}>
+      {(notesMounted || paneOnly === 'notes') && <aside className={`min-h-0 min-w-0 ${!visNotes ? 'hidden' : sheet ? 'absolute inset-x-0 bottom-0 z-30 h-[55%] border-t-2 border-slate-300 bg-white shadow-2xl' : visPdf ? 'shrink-0' : 'flex-1'}`}
+        style={visNotes && visPdf && !sheet ? { width: `${widths.notes}%` } : undefined}>
         <div className="flex h-full min-h-0 flex-col">
-        <div className="flex items-center border-b border-slate-200 bg-white px-3 py-1 text-xs text-slate-500">Notes de lecture<span className="ml-auto">{paneButton('notes')}</span></div>
+        <div className="flex items-center border-b border-slate-200 bg-white px-3 py-1 text-xs text-slate-500">Notes de lecture
+          {reading && format !== 'epub' && <select aria-label="Note affichée" value={source} onChange={e => void changeSource(e.target.value)} className="ml-3 min-h-9 min-w-0 flex-1 rounded border border-slate-300 px-1">
+            <option value="">{candidates.length > 1 ? 'Notes globales (plusieurs chapitres sur cette page)' : 'Notes globales du livre'}</option>
+            {[...new Set([...candidates, ...(source ? [source] : [])])].map(f => <option key={f} value={f}>{f}</option>)}
+          </select>}
+          {reading && <button type="button" onClick={() => setView(visPdf ? 'notes' : 'cote')} className="ml-2 min-h-9 rounded border border-slate-300 px-2">{visPdf ? '⤢ Agrandir' : '⤡ Réduire'}</button>}
+          <span className="ml-auto">{paneButton('notes')}</span></div>
         <div className="min-h-0 flex-1">
-        <div className={`h-full ${canUseSource ? 'hidden' : ''}`}><NotesPane slug={slug} quickNoteContext={pageLabel} /></div>
-        {source && <div className={`h-full ${canUseSource ? '' : 'hidden'}`}><SourceNotesPane key={`${source}:${noteRevision}`} slug={slug} source={source} page={pageLabel} files={files} onDirty={setDirty} onApplied={applied} /></div>}
+        <div className={`h-full ${canUseSource ? 'hidden' : ''}`}><NotesPane slug={slug} quickNoteContext={pageLabel} autoSave={reading} onDirty={setGlobalDirty} /></div>
+        {source && <div className={`h-full ${canUseSource ? '' : 'hidden'}`}><SourceNotesPane key={`${source}:${noteRevision}`} slug={slug} source={source} page={pageLabel} files={files} onDirty={setDirty} onApplied={applied} autoSave={reading} /></div>}
         </div>
         </div>
       </aside>}

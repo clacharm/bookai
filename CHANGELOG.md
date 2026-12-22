@@ -4,6 +4,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ## [Non publié]
 
+### Ajouté
+
+- Lecteur : **mode lecture** pour iPad et tablettes (par défaut sur écran tactile) : livre
+  et notes en plein écran, balayage pour tourner les pages, notes en panneau en portrait,
+  enregistrement automatique des notes.
+- Lecteur : reprise à la dernière page (PDF) ou position (EPUB) lue sur l'appareil.
+
+### Corrigé
+
+- Notes de lecture : une note modifiée ailleurs depuis son ouverture n'est plus écrasée ;
+  l'enregistrement est refusé (409) et le lecteur propose de réunir les deux versions.
+- Lecteur EPUB : les pages sont recalées quand la largeur du volet change.
+
 ## [1.8.1] — 2026-12-22
 
 ### Documentation

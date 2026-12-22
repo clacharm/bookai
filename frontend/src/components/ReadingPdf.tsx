@@ -3,6 +3,7 @@ import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } fr
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import { inDesktopApp } from '../lib/api'
+import { swipeDirection, type TouchStart } from '../lib/readingMode'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -34,7 +35,7 @@ function editable(target: EventTarget | null): boolean {
 /** Endroit du PDF à montrer (synchronisation avec la source) : page, boîte en points depuis le haut gauche. */
 export interface PdfReveal { page: number; x: number; y: number; w: number; h: number; mark: boolean; nonce: number }
 
-export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, tools, onSystemOpen }: {
+export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, tools, onSystemOpen, reading = false }: {
   url: string; page: number; onPage: (page: number) => void
   /** Clic (ou fin de sélection) sur la page : point en points PDF, depuis le haut gauche. */
   onPoint?: (page: number, x: number, y: number) => void
@@ -46,6 +47,8 @@ export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, t
   tools?: ReactNode
   /** Application de bureau : ouvre le PDF dans Aperçu (un lien `target="_blank"` n'y fait rien). */
   onSystemOpen?: () => void
+  /** Mode lecture (tablette) : gros boutons de page, sans lien vers le lecteur système. */
+  reading?: boolean
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState('')
@@ -223,6 +226,29 @@ export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, t
     }
   }
 
+  // Doigt : balayage horizontal = page suivante ou précédente. Rien si la page est zoomée
+  // (le doigt la déplace), si plusieurs doigts sont posés ou si du texte est sélectionné.
+  const doigt = useRef<TouchStart | null>(null)
+  const surToucher = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    doigt.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, at: Date.now() } : null
+  }
+  const surLever = (e: React.TouchEvent<HTMLDivElement>) => {
+    const debut = doigt.current
+    const t = e.changedTouches[0]
+    doigt.current = null
+    if (!debut || !t || (window.visualViewport?.scale ?? 1) > 1.01) return
+    if (e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 4) return
+    if (window.getSelection()?.isCollapsed === false) return
+    const sens = swipeDirection(debut, t.clientX, t.clientY)
+    if (sens) tourner(sens)
+  }
+
+  // Page mémorisée au-delà de la fin (livre raccourci depuis) : dernière page.
+  useEffect(() => {
+    if (pdf && page > pdf.numPages) etat.current.onPage(pdf.numPages)
+  }, [pdf, page])
+
   useEffect(() => {
     const task = getDocument({ url, isEvalSupported: false })
     let active = true
@@ -298,22 +324,23 @@ export function ReadingPdf({ url, page, onPage, onPoint, onViewCenter, reveal, t
     }).catch(e => { if (active) setError(String(e)) })
     return () => { active = false; render?.cancel(); text?.cancel() }
   }, [pdf, page, width, zoom])
+  const fleche = reading ? 'min-h-10 min-w-12 rounded border border-slate-300 text-lg disabled:opacity-30' : ''
   return <div className="h-full min-h-0 flex flex-col">
     <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-sm">
-      <button type="button" aria-label="Page précédente" disabled={page <= 1 || !pdf} onClick={() => onPage(page - 1)}>←</button>
+      <button type="button" className={fleche} aria-label="Page précédente" disabled={page <= 1 || !pdf} onClick={() => onPage(page - 1)}>←</button>
       <label>Page <input aria-label="Page PDF" type="number" min="1" max={pdf?.numPages ?? 1} value={page}
         className="w-16 rounded border border-slate-300 px-1" onChange={e => onPage(Math.min(pdf?.numPages ?? 1, Math.max(1, Number(e.target.value))))} /></label>
       <span>/ {pdf?.numPages ?? '…'}</span>
-      <button type="button" aria-label="Page suivante" disabled={!pdf || page >= pdf.numPages} onClick={() => onPage(page + 1)}>→</button>
+      <button type="button" className={fleche} aria-label="Page suivante" disabled={!pdf || page >= pdf.numPages} onClick={() => onPage(page + 1)}>→</button>
       <select aria-label="Zoom PDF" value={zoom} onChange={e => setZoom(Number(e.target.value))} className="ml-auto rounded border border-slate-300">
         <option value="1">Largeur</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option>
       </select>
       {onSystemOpen
         ? <button type="button" onClick={onSystemOpen} className="text-blue-600 hover:underline">Lecteur système</button>
-        : !inDesktopApp && <a href={`${url}#page=${page}`} target="_blank" rel="noreferrer" className="text-blue-600">Lecteur système</a>}
+        : !inDesktopApp && !reading && <a href={`${url}#page=${page}`} target="_blank" rel="noreferrer" className="text-blue-600">Lecteur système</a>}
       {tools}
     </div>
-    <div ref={container} onWheel={surMolette} onScroll={surDefilement} className="flex-1 min-h-0 overflow-auto overscroll-contain bg-slate-200 p-4">
+    <div ref={container} onWheel={surMolette} onScroll={surDefilement} onTouchStart={surToucher} onTouchEnd={surLever} onTouchCancel={() => { doigt.current = null }} className="flex-1 min-h-0 overflow-auto overscroll-contain bg-slate-200 p-4">
       {error ? <p role="alert" className="text-red-700">{error}</p> : !pdf ? <p>Chargement du PDF…</p> : null}
       <div ref={feuille} onMouseUp={surRelache} className="relative w-fit mx-auto bg-white shadow">
         <canvas ref={canvas} role="img" aria-label={`Page PDF ${page}`} />
