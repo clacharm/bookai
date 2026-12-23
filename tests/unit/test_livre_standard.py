@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -116,3 +118,42 @@ def test_gitignore_excludes_editor_and_tool_temporaries(tmp_path: Path) -> None:
     lines = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
     for pattern in ("latex-correct.toml", "*.synctex(busy)", "*.bcf-SAVE-ERROR", "*.listing", ".texpadtmp/"):
         assert pattern in lines, pattern
+
+
+def test_livre_tex_definit_la_bibliographie_generale(books_root: Path) -> None:
+    """La commande est définie dans le livre : rien n'est demandé à livre-commun.sty."""
+    tex = (_create(books_root) / "livre.tex").read_text(encoding="utf-8")
+    definition = tex.index(r"\providecommand{\BibliographieGenerale}")
+    assert definition < tex.index(r"\begin{document}") < tex.index("\\backmatter\n\\BibliographieGenerale\n")
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(
+    any(shutil.which(tool) is None for tool in ("latexmk", "biber", "pdftotext")), reason="LaTeX ou pdftotext absent"
+)
+@pytest.mark.parametrize("cited", [True, False])
+def test_bibliographie_generale_reunit_les_sources_des_chapitres(tmp_path: Path, cited: bool) -> None:
+    from bookai.compile_runner import run_latexmk
+
+    shared = tmp_path / "_shared"
+    shared.mkdir()
+    (shared / "livre-commun.sty").write_text(
+        "\\ProvidesPackage{livre-commun}\n\\RequirePackage[T1]{fontenc}\n\\RequirePackage[french]{babel}\n"
+        "\\RequirePackage[backend=biber,refsection=chapter]{biblatex}\n\\RequirePackage{hyperref}\n",
+        encoding="utf-8",
+    )
+    root = _create(tmp_path)
+    if cited:
+        (root / "references.bib").write_text(
+            "".join(f"@book{{s{i},author={{Nom, A.}},title={{Ouvrage{i}}},date={{2001}}}}\n" for i in (1, 2, 3)),
+            encoding="utf-8",
+        )
+        (root / "chapitres" / "chapitre-01.tex").write_text(
+            "\\chapter{Un}\nTexte \\cite{s1}.\n\\chapter{Deux}\nTexte \\cite{s2}, \\cite{s1}.\n", encoding="utf-8"
+        )
+    result = run_latexmk(root / "livre.tex", "latexmk -pdf -interaction=nonstopmode")
+    assert result.success, result.log_tail
+    pdf = str(root / "livre.pdf")
+    text = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True, check=True).stdout
+    # Aucune liste par chapitre dans ce livre : chaque titre ne peut venir que de la liste finale.
+    assert [text.count(f"Ouvrage{i}") for i in (1, 2, 3)] == ([1, 1, 0] if cited else [0, 0, 0])

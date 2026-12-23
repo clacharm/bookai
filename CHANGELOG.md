@@ -20,6 +20,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 - Notes de lecture : une note modifiée ailleurs depuis son ouverture n'est plus écrasée ;
   l'enregistrement est refusé (409) et le lecteur propose de réunir les deux versions.
 - Lecteur EPUB : les pages sont recalées quand la largeur du volet change.
+- Modèle « livre standard » : la bibliographie finale, vide jusque-là, réunit toutes les sources
+  citées dans les chapitres (`\BibliographieGenerale`, définie dans le `livre.tex` du livre).
 
 ## [1.8.1] — 2026-12-22
 

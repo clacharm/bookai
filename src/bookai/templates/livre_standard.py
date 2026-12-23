@@ -37,6 +37,18 @@ LIVRE_TEX = r"""\documentclass[a4paper,11pt,twoside,openright]{book}
 
 \hypersetup{colorlinks=true}
 
+% === Bibliographie générale ===
+% livre-commun donne à chaque chapitre ses propres sources (refsection=chapter) : un
+% \printbibliography final n'en verrait aucune. On retient donc chaque clé citée, puis
+% \BibliographieGenerale les reprend toutes. Un style de série peut fournir la sienne.
+\newcommand{\LivreClesCitees}{}
+\AtEveryCitekey{%
+  \xifinlistcs{\thefield{entrykey}}{LivreClesCitees}{}{\listxadd{\LivreClesCitees}{\thefield{entrykey}}}}
+\AtBeginDocument{\providecommand{\BibliographieGenerale}{%
+  \newrefsection
+  \forlistloop{\nocite}{\LivreClesCitees}%
+  \printbibliography[heading=bibintoc]}}
+
 % === Compilation sélective ===
 % \includeonly{chapitres/chapitre-01}
 
@@ -55,7 +67,7 @@ LIVRE_TEX = r"""\documentclass[a4paper,11pt,twoside,openright]{book}
 \include{chapitres/chapitre-01}
 
 \backmatter
-\printbibliography
+\BibliographieGenerale
 
 \end{document}
 """
