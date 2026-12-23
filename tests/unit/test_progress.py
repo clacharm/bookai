@@ -141,3 +141,51 @@ def test_cli_status_refuses(tmp_path: Path, book: Path, args: tuple[str, str]) -
     (tmp_path / "_shared").mkdir()
     assert _run("statut", *args, str(book))[0] == 1
     assert not (book / progress.PROGRESS_FILE).exists()
+
+
+def _declare(book: Path, *rows: object) -> Path:
+    (book.parent / "_shared").mkdir(exist_ok=True)
+    path = book / "specs" / "avancement.json"
+    _write(path, json.dumps({"version": 1, "chapitres": list(rows)}))
+    return path
+
+
+def test_a_ecrire_is_read_as_vide_and_saved_as_vide(tmp_path: Path, book: Path) -> None:
+    path = _declare(book, {"numero": 1, "statut": "ecrit"}, {"numero": 2, "statut": "a_ecrire"})
+    [tome] = progress.project_progress(book, load_book_toml(book / "book.toml"))
+    assert tome.declared and tome.problems == []
+    assert [c.statut for c in tome.chapters] == ["ecrit", "vide"]
+    assert _run("statut", "1", "relu", str(book))[0] == 0
+    assert "a_ecrire" not in path.read_text(encoding="utf-8")
+    assert _run("statut", "1", "a_ecrire", str(book))[0] == 0
+    assert '"statut": "vide"' in path.read_text(encoding="utf-8").splitlines()[3]
+
+
+def test_unknown_status_drops_only_its_chapter(book: Path) -> None:
+    _declare(book, {"numero": 1, "statut": "relu"}, {"numero": 2, "statut": "fini"}, "bruit")
+    [tome] = progress.project_progress(book, load_book_toml(book / "book.toml"))
+    assert tome.declared and [(c.numero, c.statut) for c in tome.chapters] == [(1, "relu")]
+    assert tome.problems[0] == "chapitre 2 : statut « fini » inconnu (attendu : vide, squelette, ecrit, relu)"
+    assert tome.problems[1].startswith("entrée n° 3")
+    code, out = _run("voir", str(book))
+    assert code == 0 and "fini" in out
+
+
+def test_commands_never_erase_a_dropped_chapter(book: Path) -> None:
+    path = _declare(book, {"numero": 1, "statut": "ecrit"}, {"numero": 2, "statut": "fini"})
+    before = path.read_text(encoding="utf-8")
+    for args in (("statut", "1", "relu"), ("init",)):
+        code, out = _run(*args, str(book))
+        assert code == 1 and "fini" in out
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_web_reports_progress_problems(book: Path) -> None:
+    _declare(book, {"numero": 1, "statut": "ecrit"}, {"numero": 2, "statut": "fini"})
+    [summary] = list_projects(book.parent)
+    assert summary.progress is not None
+    assert "fini" in summary.progress.tomes[0].problems[0]
+    _write(book / "specs" / "avancement.json", "{")
+    [summary] = list_projects(book.parent)
+    assert summary.progress is not None
+    assert not summary.progress.tomes[0].declared and summary.progress.tomes[0].problems

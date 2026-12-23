@@ -13,6 +13,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Avancement : un statut inconnu dans `specs/avancement.json` n'écarte plus que son chapitre,
+  au lieu de tout le fichier, et l'interface le signale. `a_ecrire` est lu comme `vide`.
 - Notes de lecture : une note modifiée ailleurs depuis son ouverture n'est plus écrasée ;
   l'enregistrement est refusé (409) et le lecteur propose de réunir les deux versions.
 - Lecteur EPUB : les pages sont recalées quand la largeur du volet change.

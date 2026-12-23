@@ -49,11 +49,14 @@ def voir(chemin: Path = _PATH) -> None:
     """Affiche le statut de chaque chapitre."""
     try:
         for name, directory, main in _tomes(chemin):
-            declared = progress.load(directory)
+            result = progress.read(directory)
+            declared = result[0] if result else None
             source = "déclaré" if declared else "estimé, sans avancement.json"
             console.print(f"[bold]{escape(name or directory.name)}[/bold] ({source})")
             for c in declared.chapitres if declared else progress.estimate(directory, main):
                 console.print(f"  {c.numero:>3}  {c.statut:<9}  {escape(c.titre)}")
+            for problem in result[1] if result else []:
+                console.print(f"  [yellow]⚠ écarté — {escape(problem)}[/yellow]")
     except BookaiError as exc:
         console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from exc
@@ -90,7 +93,8 @@ def statut(
 ) -> None:
     """Change le statut d'un ou de plusieurs chapitres (crée le fichier au besoin)."""
     try:
-        status = next((s for s in progress.STATUSES if s == valeur.lower().replace("é", "e")), None)
+        asked = valeur.lower().replace("é", "e")
+        status = progress.ALIASES.get(asked) or next((s for s in progress.STATUSES if s == asked), None)
         if status is None:
             raise BookaiError(f"Statut inconnu : {valeur} (attendu : {', '.join(progress.STATUSES)})")
         span = re.fullmatch(r"(\d+)(?:-(\d+))?", chapitres)

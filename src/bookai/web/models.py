@@ -46,6 +46,7 @@ class TomeProgressInfo(BaseModel):
     ecrit: int = 0
     relu: int = 0
     declared: bool = False  # specs/avancement.json (sinon : estimé)
+    problems: list[str] = []  # chapitres écartés du fichier, ou fichier illisible
 
 
 class ProgressInfo(BaseModel):

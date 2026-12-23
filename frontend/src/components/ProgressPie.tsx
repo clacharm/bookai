@@ -17,12 +17,17 @@ function writtenPercent(p: ProjectProgress): number {
 
 const isEstimated = (p: ProjectProgress) => p.tomes.some((t) => !t.declared)
 
+const problemsOf = (p: ProjectProgress) =>
+  p.tomes.flatMap((t) => t.problems.map((text) => (t.tome ? `${t.tome} — ${text}` : text)))
+
 function describe(p: ProjectProgress): string {
   const counts = STATUSES.map(({ key, label }) => ({ label, n: p.tomes.reduce((acc, t) => acc + t[key], 0) }))
   const parts = counts.filter((c) => c.n > 0).map((c) => `${c.n} ${c.label}${c.n > 1 ? 's' : ''}`)
   const tomes = p.tomes.length > 1 ? ` (${p.tomes.length} tomes, à parts égales)` : ''
-  const source = isEstimated(p) ? ' — estimé : pas de specs/avancement.json' : ''
-  return `Chapitres : ${parts.join(', ')}${tomes}${source}`
+  const source = isEstimated(p) ? ' — estimé : specs/avancement.json absent ou illisible' : ''
+  const problems = problemsOf(p)
+  const warning = problems.length ? `\n⚠ specs/avancement.json à corriger : ${problems.join(' ; ')}` : ''
+  return `Chapitres : ${parts.join(', ')}${tomes}${source}${warning}`
 }
 
 /** Camembert de l'avancement, avec la part rédigée en chiffres. */
@@ -62,6 +67,7 @@ export function ProgressPie({ progress, size = 28 }: { progress: ProjectProgress
       <span className="font-medium text-slate-700 tabular-nums">
         {isEstimated(progress) ? '≈ ' : ''}{writtenPercent(progress)} %
       </span>
+      {problemsOf(progress).length > 0 && <span className="text-amber-600" aria-hidden="true">⚠</span>}
     </span>
   )
 }
@@ -87,6 +93,7 @@ export function ProgressLegend() {
 /** Camembert et nombre de chapitres par statut, tome par tome. */
 export function ProgressTable({ progress }: { progress: ProjectProgress }) {
   const several = progress.tomes.length > 1
+  const problems = problemsOf(progress)
   return (
     <div className="space-y-3 text-sm">
       <ProgressPie progress={progress} size={64} />
@@ -112,6 +119,16 @@ export function ProgressTable({ progress }: { progress: ProjectProgress }) {
           ))}
         </tbody>
       </table>
+      {problems.length > 0 && (
+        <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+          <p className="font-semibold">⚠ <code>specs/avancement.json</code> à corriger (entrées non comptées) :</p>
+          <ul className="mt-1 list-disc pl-4">
+            {problems.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {isEstimated(progress) && (
         <p className="text-xs text-slate-500">
           Estimé d'après les .tex et le suivi. <code>bookai avancement init</code> crée <code>specs/avancement.json</code>, qui fait foi.

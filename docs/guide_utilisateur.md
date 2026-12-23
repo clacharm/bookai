@@ -349,7 +349,9 @@ L'état vient de `specs/avancement.json`, un fichier par livre ou par tome :
 }
 ```
 
-Statuts : `vide`, `squelette`, `ecrit`, `relu`. Sans ce fichier, l'état est estimé (« ≈ ») :
+Statuts : `vide`, `squelette`, `ecrit`, `relu`, et aucun autre (`a_ecrire` est lu comme `vide`).
+Un chapitre au statut inconnu n'est pas compté : un **⚠** le signale sur la carte et la fiche du
+projet, et `bookai avancement` refuse de modifier le fichier tant qu'il n'est pas corrigé. Sans ce fichier, l'état est estimé (« ≈ ») :
 un chapitre de moins de 120 mots est un squelette, et les marques de `suivi-redaction.md`
 ajoutent les chapitres prévus et les relectures. `bookai avancement init` crée le fichier à
 partir de cette estimation ; il fait ensuite foi, et se tient à jour à chaque session de

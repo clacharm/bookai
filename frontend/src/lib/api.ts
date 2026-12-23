@@ -22,6 +22,8 @@ export type TomeProgress = Record<ChapterStatus, number> & {
   tome: string;
   /** Lu dans specs/avancement.json ; sinon estimé. */
   declared: boolean;
+  /** Chapitres écartés de specs/avancement.json, ou fichier illisible. */
+  problems: string[];
 };
 
 /** Avancement de la rédaction : part de chaque statut (somme 1, chaque tome pèse autant). */

@@ -148,7 +148,7 @@ def _progress(project_dir: Path, cfg: BookaiConfig) -> ProgressInfo | None:
     for t in tomes:
         states = [c.statut for c in t.chapters]
         counts = {s: states.count(s) for s in progress.STATUSES}
-        infos.append(TomeProgressInfo(tome=t.tome, declared=t.declared, **counts))
+        infos.append(TomeProgressInfo(tome=t.tome, declared=t.declared, problems=t.problems, **counts))
     return ProgressInfo(**shares, tomes=infos)
 
 

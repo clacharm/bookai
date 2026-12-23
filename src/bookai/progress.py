@@ -11,6 +11,8 @@ Un fichier par livre, ou par tome d'un projet multi-volume ::
     }
 
 Statuts : ``vide`` (prévu, rien d'écrit), ``squelette`` (titres sans texte), ``ecrit``, ``relu``.
+``a_ecrire`` est lu comme ``vide``, jamais écrit. Un chapitre au statut inconnu est écarté et
+signalé ; les autres sont gardés.
 
 Le fichier fait foi. Un livre qui n'en a pas reçoit un état estimé : les chapitres du
 document principal (rédigés ou squelettes selon leur nombre de mots), complétés par les
@@ -23,12 +25,12 @@ import json
 import logging
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError
 
 from bookai.config import BookaiConfig
 from bookai.errors import BookaiError
@@ -38,6 +40,8 @@ logger = logging.getLogger(__name__)
 
 Status = Literal["vide", "squelette", "ecrit", "relu"]
 STATUSES: tuple[Status, ...] = ("vide", "squelette", "ecrit", "relu")
+# Synonymes acceptés en lecture (valeurs rencontrées dans les livres).
+ALIASES: dict[str, Status] = {"a_ecrire": "vide"}
 
 PROGRESS_FILE = Path("specs") / "avancement.json"
 TRACKING_FILE = Path("specs") / "suivi-redaction.md"
@@ -50,10 +54,14 @@ class ProgressError(BookaiError):
     """Fichier d'avancement illisible."""
 
 
+def _canonical(value: Any) -> Any:
+    return ALIASES.get(value, value) if isinstance(value, str) else value
+
+
 class Chapter(BaseModel):
     numero: int = Field(ge=0)
     titre: str = ""
-    statut: Status = "vide"
+    statut: Annotated[Status, BeforeValidator(_canonical)] = "vide"
 
 
 class ProgressFile(BaseModel):
@@ -68,20 +76,56 @@ class TomeProgress:
     tome: str
     chapters: list[Chapter]
     declared: bool  # lu dans avancement.json (sinon : estimé)
+    problems: list[str] = field(default_factory=list)  # entrées écartées, ou fichier illisible
 
 
 # --- Fichier d'avancement -------------------------------------------------------------------
 
 
-def load(directory: Path) -> ProgressFile | None:
-    """Avancement déclaré d'un livre ou d'un tome ; None s'il n'a pas de fichier."""
+def _problem(position: int, entry: Any, exc: ValidationError) -> str:
+    """Pourquoi l'entrée ``position`` (à partir de 1) est écartée, en une phrase."""
+    number = entry.get("numero") if isinstance(entry, dict) else None
+    name = f"chapitre {number}" if isinstance(number, int) else f"entrée n° {position}"
+    fields = {str(e["loc"][0]) for e in exc.errors() if e["loc"]}
+    if fields == {"statut"}:
+        return f"{name} : statut « {entry['statut']} » inconnu (attendu : {', '.join(STATUSES)})"
+    return f"{name} : {'champ invalide : ' + ', '.join(sorted(fields)) if fields else 'entrée invalide'}"
+
+
+def read(directory: Path) -> tuple[ProgressFile, list[str]] | None:
+    """Avancement déclaré et entrées écartées ; None sans fichier.
+
+    Pour l'affichage. Avant de réécrire le fichier, utiliser ``load`` : enregistrer ce
+    résultat effacerait les chapitres écartés."""
     path = directory / PROGRESS_FILE
     if not path.is_file():
         return None
     try:
-        return ProgressFile.model_validate_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, ValidationError) as exc:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        entries = raw.get("chapitres", []) if isinstance(raw, dict) else None
+        if not isinstance(entries, list):
+            raise ValueError("objet avec une liste « chapitres » attendu")
+        content = ProgressFile.model_validate({**raw, "chapitres": []})
+    except (OSError, ValueError) as exc:  # JSONDecodeError et ValidationError sont des ValueError
         raise ProgressError(f"{path} illisible : {exc}") from exc
+    problems: list[str] = []
+    for position, entry in enumerate(entries, start=1):
+        try:
+            content.chapitres.append(Chapter.model_validate(entry))
+        except ValidationError as exc:
+            problems.append(_problem(position, entry, exc))
+    return content, problems
+
+
+def load(directory: Path) -> ProgressFile | None:
+    """Avancement déclaré, complet ; None sans fichier, ``ProgressError`` à la moindre entrée invalide."""
+    result = read(directory)
+    if result is None:
+        return None
+    content, problems = result
+    if problems:
+        raise ProgressError(f"{directory / PROGRESS_FILE} à corriger : {' ; '.join(problems)}")
+    return content
 
 
 def save(directory: Path, chapters: list[Chapter]) -> Path:
@@ -291,12 +335,18 @@ def project_progress(project_dir: Path, cfg: BookaiConfig) -> list[TomeProgress]
     out: list[TomeProgress] = []
     for name, directory, main in tome_dirs(project_dir, cfg):
         try:
-            declared = load(directory)
+            result = read(directory)
         except ProgressError as exc:
-            logger.warning("%s", exc)
-            declared = None
-        chapters = declared.chapitres if declared else estimate(directory, main)
-        out.append(TomeProgress(tome=name, chapters=chapters, declared=declared is not None))
+            logger.debug("%s", exc)
+            result = ProgressFile(), ["fichier illisible (JSON ou version)"]
+        chapters, problems = (result[0].chapitres, result[1]) if result else ([], [])
+        if problems:
+            logger.warning("%s : %s", directory / PROGRESS_FILE, " ; ".join(problems))
+        # Rien de lisible : estimation, comme sans fichier.
+        declared = result is not None and not (problems and not chapters)
+        if not declared:
+            chapters = estimate(directory, main)
+        out.append(TomeProgress(tome=name, chapters=chapters, declared=declared, problems=problems))
     return out
 
 
