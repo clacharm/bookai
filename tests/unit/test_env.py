@@ -48,3 +48,11 @@ def test_biber_cache_keeps_a_value_set_by_the_user(tmp_path: Path, monkeypatch) 
     assert ensure_biber_cache(tmp_path / "caches") == Path("/ailleurs")
     assert os.environ["PAR_GLOBAL_TEMP"] == "/ailleurs"
     assert not (tmp_path / "caches").exists()
+
+
+def test_tex_memory_env_raises_the_limit_and_keeps_existing_values() -> None:
+    from bookai.env import TEX_EXTRA_MEM, tex_memory_env
+
+    base = {"PATH": "/usr/bin", "extra_mem_bot": "7000000"}
+    assert tex_memory_env(base) == {"PATH": "/usr/bin", "extra_mem_bot": "7000000", "extra_mem_top": TEX_EXTRA_MEM}
+    assert "extra_mem_top" not in base

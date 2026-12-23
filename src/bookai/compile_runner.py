@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from bookai.env import tex_memory_env
 from bookai.errors import LatexCompileError
 
 if TYPE_CHECKING:
@@ -253,7 +254,7 @@ def _exec_latexmk(parts: list[str], workdir: Path, timeout: int, env: Mapping[st
             timeout=timeout,
             encoding="utf-8",
             errors="replace",
-            env=dict(env) if env is not None else None,
+            env=tex_memory_env(env),
         )
     except subprocess.TimeoutExpired as exc:
         raise LatexCompileError(f"latexmk timeout {timeout}s") from exc

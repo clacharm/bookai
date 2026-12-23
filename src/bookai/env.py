@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 EXTRA_PATHS: tuple[str, ...] = (
@@ -58,3 +59,20 @@ def ensure_biber_cache(cache_root: Path | None = None) -> Path:
     target.mkdir(parents=True, exist_ok=True)
     os.environ["PAR_GLOBAL_TEMP"] = str(target)
     return target
+
+
+# Mots mémoire ajoutés aux 5 millions de TeX Live : un livre de 950 pages et 650 sources les dépasse
+# (« TeX capacity exceeded, sorry [main memory size=5000000] »).
+TEX_EXTRA_MEM = "20000000"
+
+
+def tex_memory_env(base: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Environnement (celui du processus par défaut) où TeX dispose de plus de mémoire.
+
+    Une valeur déjà présente est conservée ; le `.latexmkrc` d'un livre garde aussi la main,
+    latexmk l'appliquant après. LuaTeX, à mémoire dynamique, ignore ces variables.
+    """
+    env = dict(os.environ if base is None else base)
+    env.setdefault("extra_mem_bot", TEX_EXTRA_MEM)
+    env.setdefault("extra_mem_top", TEX_EXTRA_MEM)
+    return env

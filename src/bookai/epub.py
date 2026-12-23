@@ -30,13 +30,13 @@ from pathlib import Path
 
 from bookai.compile_runner import title_to_filename
 from bookai.config import BookaiConfig
+from bookai.env import tex_memory_env
 from bookai.epub_postfix import postfix_epub
 from bookai.errors import LatexCompileError
 
 logger = logging.getLogger(__name__)
 
 CFG_NAME = "bookai-epub.cfg"
-EXTRA_MEM = "20000000"
 EPUBCHECK_ENV = "BOOKAI_EPUBCHECK_JAR"
 # Durée minimale accordée à tex4ebook (un livre de 800 pages prend ~4 min).
 MIN_TIMEOUT = 1800
@@ -367,13 +367,6 @@ def tex4ebook_command(main_name: str, out_dir: str = "out") -> list[str]:
     return ["tex4ebook", "-f", "epub3", "-d", out_dir, "-c", CFG_NAME, main_name]
 
 
-def tex4ebook_env(base: Mapping[str, str] | None = None) -> dict[str, str]:
-    env = dict(os.environ if base is None else base)
-    env["extra_mem_bot"] = EXTRA_MEM
-    env["extra_mem_top"] = EXTRA_MEM
-    return env
-
-
 def parse_epubcheck_json(data: Mapping[str, object]) -> EpubCheckReport:
     checker = data.get("checker", {})
     assert isinstance(checker, dict)
@@ -446,7 +439,7 @@ def export_epub(
         proc = subprocess.run(  # noqa: S603
             tex4ebook_command(main_copy.name),
             cwd=build_dir,
-            env=tex4ebook_env(base_env),
+            env=tex_memory_env(base_env),
             capture_output=True,
             timeout=max(timeout, MIN_TIMEOUT),
             check=False,

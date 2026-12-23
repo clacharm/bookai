@@ -13,6 +13,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
 
 ### Corrigé
 
+- Compilation PDF : les très gros livres ne dépassent plus la mémoire de TeX (« TeX capacity
+  exceeded »), réglage déjà appliqué à l'EPUB. Un `.latexmkrc` propre au livre reste prioritaire.
 - Avancement : un statut inconnu dans `specs/avancement.json` n'écarte plus que son chapitre,
   au lieu de tout le fichier, et l'interface le signale. `a_ecrire` est lu comme `vide`.
 - Notes de lecture : une note modifiée ailleurs depuis son ouverture n'est plus écrasée ;

@@ -272,11 +272,11 @@ def test_main_compile_route_uses_project_texinputs(project: Path, monkeypatch: p
 
 @pytest.mark.unit
 def test_epub_env_includes_texinputs(project: Path) -> None:
-    from bookai import epub
+    from bookai.env import TEX_EXTRA_MEM, tex_memory_env
 
-    env = epub.tex4ebook_env(documents.texinputs_env(project, ["."], base={"PATH": "/bin"}))
+    env = tex_memory_env(documents.texinputs_env(project, ["."], base={"PATH": "/bin"}))
     assert env["TEXINPUTS"] == f".:{project.resolve()}//:"
-    assert env["extra_mem_bot"] == epub.EXTRA_MEM
+    assert env["extra_mem_bot"] == TEX_EXTRA_MEM
 
 
 @pytest.mark.api

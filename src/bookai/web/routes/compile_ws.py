@@ -31,6 +31,7 @@ from bookai.compile_lock import CompileBusy, try_acquire
 from bookai.compile_runner import publish_pdf_copy, title_to_filename
 from bookai.config import load_book_toml
 from bookai.documents import project_env
+from bookai.env import tex_memory_env
 from bookai.series import prepare_series_file
 from bookai.titles import compilation_title
 from bookai.web.scanner import resolve_project_dir
@@ -100,7 +101,7 @@ async def compile_stream_ws(
             proc = await asyncio.create_subprocess_exec(
                 *parts,
                 cwd=workdir,
-                env=project_env(project_dir, cfg),
+                env=tex_memory_env(project_env(project_dir, cfg)),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,  # merge stderr dans stdout
             )

@@ -325,14 +325,11 @@ def test_prepare_build_tree_without_links_for_a_whole_book(tmp_path: Path) -> No
 
 
 @pytest.mark.unit
-def test_tex4ebook_command_and_env() -> None:
+def test_tex4ebook_command() -> None:
     cmd = epub.tex4ebook_command("livre.tex")
     assert cmd[:3] == ["tex4ebook", "-f", "epub3"]
     assert "-c" in cmd and cmd[cmd.index("-c") + 1] == epub.CFG_NAME
     assert cmd[-1] == "livre.tex"
-    env = epub.tex4ebook_env({"PATH": "/usr/bin"})
-    assert env["extra_mem_bot"] == env["extra_mem_top"] == epub.EXTRA_MEM
-    assert env["PATH"] == "/usr/bin"
 
 
 @pytest.mark.unit
