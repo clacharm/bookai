@@ -249,7 +249,7 @@ Lots 1, 2, cap qualité, polish UI, v0.15 et v0.16 : ✅ livrés (voir « Versio
 |-------|----------|--------|
 | dépôt public ? | Quand passer en public sur la forge ? | miroirs GitHub `clacharm/bookai` et `clacharm/latex-correct` créés en v1.0 (visibilité au choix de l'auteur) ; la forge Lyon 1 reste l'origine |
 | Distribution PyPI ? | PyPI public ou registre interne ? | **non** (décision 2026-10-22) : dépôts Git + releases GitHub (wheel, AppImage/deb/rpm) |
-| Licence | MIT confirmée ? | OK MIT |
+| Licence | MIT confirmée ? | MIT jusqu'à la 1.8.1, AGPL v3 ou ultérieure ensuite |
 | Support Windows | Activer ? | non, macOS+Linux uniquement |
 | TUI Textual | Implémenter ? | **non** (décision 2026-05-25) |
 | Desktop app | Tauri / Electron / autre ? | Tauri 2 (v0.16 → v1.0), bundles Linux |

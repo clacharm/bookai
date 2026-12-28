@@ -130,7 +130,7 @@ version = "0.1.0"
 description = "Orchestrateur de projet de livre (LaTeX/Markdown) avec délégation de la correction à latex-correct."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = { text = "AGPL-3.0-or-later" }
 authors = [
     { name = "Cédric Lacharmoise", email = "36226707+clacharm@users.noreply.github.com" },
 ]
@@ -139,7 +139,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",

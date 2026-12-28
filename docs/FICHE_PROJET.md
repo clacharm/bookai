@@ -75,7 +75,7 @@ chaque étiquette ; le paquet Mac par `scripts/release.sh`.
 | README | oui, [README.md](../README.md) |
 | CHANGELOG | oui, [CHANGELOG.md](../CHANGELOG.md) |
 | CONTRIBUTING | oui, [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| LICENSE | oui, MIT, [LICENSE](../LICENSE) |
+| LICENSE | oui, AGPL v3 ou ultérieure, [LICENSE](../LICENSE) ; MIT jusqu'à la 1.8.1 |
 | Feuille de route | oui, [ROADMAP.md](../ROADMAP.md) |
 | Spécifications | oui, [fonctionnelle](spec_fonctionnelle.md) et [technique](spec_technique.md) |
 

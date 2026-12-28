@@ -199,4 +199,4 @@ cd frontend && npm run dev
 
 ## Licence
 
-MIT — voir [`LICENSE`](./LICENSE).
+GNU AGPL v3 ou ultérieure — voir [`LICENSE`](./LICENSE). Les versions publiées jusqu'à la 1.8.1 restent sous licence MIT.

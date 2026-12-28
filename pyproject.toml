@@ -5,7 +5,7 @@ description = "Plateforme locale d'aide à l'écriture de livres techniques (orc
 authors = [
     { name = "Cédric Lacharmoise", email = "36226707+clacharm@users.noreply.github.com" },
 ]
-license = { text = "MIT" }
+license = { text = "AGPL-3.0-or-later" }
 readme = "README.md"
 requires-python = ">=3.12"
 keywords = ["latex", "livre", "redaction", "correcteur", "pedagogie"]
@@ -13,7 +13,7 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Education",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Natural Language :: French",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",

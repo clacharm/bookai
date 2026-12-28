@@ -11,6 +11,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), SemVer.
   enregistrement automatique des notes.
 - Lecteur : reprise à la dernière page (PDF) ou position (EPUB) lue sur l'appareil.
 
+### Modifié
+
+- Licence : AGPL v3 ou ultérieure, au lieu de MIT. Les versions jusqu'à la 1.8.1 restent sous MIT.
+
 ### Corrigé
 
 - Compilation PDF : les très gros livres ne dépassent plus la mémoire de TeX (« TeX capacity
